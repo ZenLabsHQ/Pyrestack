@@ -22,7 +22,8 @@
     "functions:build": "yarn workspace @vue-firebase-express/functions build",
     "emulators:start": "yarn functions:build && firebase emulators:start --project demo-project",
     "scaffold": "tsx scripts/scaffold.ts",
-    "lint": "eslint packages/*/src packages/adapters/*/src --ext .ts,.vue"
+    "lint": "eslint packages/*/src packages/adapters/*/src --ext .ts,.vue",
+    "test:shared": "yarn workspace @vue-firebase-express/shared test"
   },
   "devDependencies": {
     "@vue/eslint-config-prettier": "^10.0.0",

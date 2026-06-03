@@ -5,10 +5,12 @@
   "type": "module",
   "main": "src/BunAdapter.ts",
   "peerDependencies": {
-    "@vue-firebase-express/shared": "*"
+    "@vue-firebase-express/shared": "*",
+    "hono": "^4.0.0"
   },
   "devDependencies": {
     "@types/bun": "^1.0.0",
+    "hono": "^4.0.0",
     "typescript": "5.4.2"
   }
 }

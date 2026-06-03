@@ -7,10 +7,12 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_STORAGE_BUCKET: string;
   readonly VITE_FIREBASE_MESSAGING_SENDER_ID: string;
   readonly VITE_FIREBASE_APP_ID: string;
-  readonly VITE_EMULATE?: string;
+  readonly VITE_AUTH_EMULATE?: string;
   readonly VITE_FIRESTORE_EMULATE?: string;
   readonly VITE_FUNCTIONS_EMULATE?: string;
-  readonly VITE_BACKEND?: 'express' | 'cloud-functions' | 'bun';
+  readonly VITE_BACKEND?: 'cloud-functions' | 'express' | 'bun';
+  readonly VITE_BACKEND_URL?: string;
+  readonly VITE_BACKEND_REGION?: string;
   readonly VITE_UI?: 'vuetify' | 'tailwind';
   readonly VITE_DESIGN_SYSTEM?: 'default' | 'shadcn' | 'daisyui';
 }

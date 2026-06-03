@@ -13,6 +13,7 @@ export interface AuthPort {
   signIn(email: string, password: string): Promise<AuthUser>;
   signOut(): Promise<void>;
   signUp(email: string, password: string): Promise<AuthUser>;
+  signInWithGoogle(): Promise<AuthUser>;
   onAuthStateChanged(callback: AuthStateCallback): AuthUnsubscribeFn;
   getCurrentUser(): AuthUser | null;
   getIdToken(forceRefresh?: boolean): Promise<string | null>;

@@ -6,7 +6,8 @@
   "main": "src/index.ts",
   "scripts": {
     "type-check": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "firebase": "^11.0.0",
@@ -26,6 +27,6 @@
     "@vue/tsconfig": "^0.7.0",
     "firebase-admin": "^13.0.0",
     "typescript": "5.4.2",
-    "vitest": "^4.0.0"
+    "vitest": "^3.0.0"
   }
 }

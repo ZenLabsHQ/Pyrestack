@@ -77,6 +77,12 @@ const router = createRouter({
       component: () => import('../views/DashboardView.vue'),
       meta: { authRequired: true },
     },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('../views/NotFoundView.vue'),
+      meta: { authRequired: false },
+    },
   ],
 });
 

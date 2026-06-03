@@ -4,13 +4,13 @@ A production-ready, ports-and-adapters scaffold for Vue 3 + Firebase projects. B
 
 ## 1. Why Ports and Adapters
 
-The training-portal codebase (the reference implementation this boilerplate is extracted from) made one architectural decision that paid outsized dividends: the same database class works identically in the browser (Firebase JS SDK) and in Cloud Functions (firebase-admin SDK) because neither depends on the SDK directly — they depend on an interface. This boilerplate formalizes that pattern into a general architectural principle.
+The single architectural decision that pays the most dividends here is that the same database class works identically in the browser (Firebase JS SDK) and in Cloud Functions / Express / Bun (firebase-admin SDK) because neither depends on the SDK directly — they depend on an interface. This boilerplate formalizes that pattern as a general architectural principle.
 
-Ports and adapters (also called Hexagonal Architecture) separates _what your application does_ (core logic) from _how it talks to the outside world_ (databases, frameworks, SDKs). The result: swapping from Cloud Functions to Express, or from Vuetify to Tailwind, requires changing one file — the adapter wiring in `bootstrap/setupAdapters.ts` — without touching any business logic.
+Ports and adapters (Hexagonal Architecture) separates _what your application does_ (core logic) from _how it talks to the outside world_ (databases, frameworks, SDKs). The result: swapping from Cloud Functions to Express or Bun, or from Vuetify to Tailwind, requires changing one file — the adapter wiring in `bootstrap/setupAdapters.ts` — without touching any business logic.
 
 ## 2. Provider Pattern
 
-The provider pattern is the most important structural pattern extracted from training-portal. The same `UserDatabase` class runs in both the Vue app and Cloud Functions because the Firestore SDK is injected, not imported.
+The provider pattern is the most important structural pattern in this codebase. The same `UserDatabase` class runs in both the Vue app and Cloud Functions because the Firestore SDK is injected, not imported.
 
 **Before (SDK coupled directly):**
 ```typescript
@@ -27,31 +27,30 @@ async function getUser(id: string) {
 // ✅ Works in browser (BrowserClientProvider) and server (AdminClientProvider)
 import { UserDatabase } from '@vue-firebase-express/shared';
 
-async function getUser(id: string, provider: DatabaseProviderPort) {
-  return new UserDatabase({ provider }).get(id);
-}
-
 // Browser (app/src/helpers/db/index.ts):
 const provider = new BrowserClientProvider({ app: firebaseApp });
+const user = await new UserDatabase({ provider }).get(uid);
 
-// Cloud Functions (functions/src/index.ts):
-const provider = new AdminClientProvider({ context: req });
+// Server (functions/src/index.ts):
+import { AdminClientProvider } from '../../shared/src/providers/AdminClientProvider';
+const provider = new AdminClientProvider({ context: { auth: { uid } } });
+const user = await new UserDatabase({ provider }).get(uid);
 ```
 
 The `DatabaseProviderPort` interface is the port. `BrowserClientProvider` and `AdminClientProvider` are the adapters. `BaseDatabase` (and all classes extending it) depend only on the port — never on Firebase directly.
 
-**Pattern source**: `training-portal/packages/shared/src/providers/`
+> **Note:** `AdminClientProvider` is intentionally not re-exported from the shared package's main barrel. Import it directly with a relative path (`../../shared/src/providers/AdminClientProvider`) to prevent firebase-admin from bundling into browser builds.
 
 ## 3. `defineCacheStore` Guide
 
-`defineCacheStore<T>()` creates a Pinia store that lazily loads data from Firestore and caches it in localStorage. It is the dominant state management pattern in training-portal and is preserved exactly in this boilerplate.
+`defineCacheStore<T>()` creates a Pinia store that lazily loads data from Firestore and caches it in localStorage. It is the dominant state management pattern in this codebase.
 
-| Reload Policy | `loadAndUpdateCache(blocking, policy)` | When to use |
+| Reload Policy | Behavior | When to use |
 |---|---|---|
-| `'once'` (default) | Returns cache immediately; refreshes in background **once** per session (when `state.finished === false`) | Most data: user profile, settings, lists that don't change frequently |
+| `'once'` (default) | Returns cache immediately; refreshes in background **once** per session | Most data: user profile, settings, lists that don't change frequently |
 | `'never'` | Returns cache immediately; **never** background-refreshes | Immutable reference data (e.g. country list) |
 | `'always'` | Returns cache immediately; **always** background-refreshes | Data that changes frequently and must stay fresh |
-| blocking=true | **Awaits** fresh data before resolving; ignores reload policy | Router guards that need fresh auth/profile before deciding redirect |
+| `blocking=true` | **Awaits** fresh data before resolving; ignores reload policy | Router guards that need fresh auth/profile before deciding redirect |
 
 **Example — auth store guard (blocking=true):**
 ```typescript
@@ -65,11 +64,11 @@ await authStore.loadUser(); // blocking=true internally
 onMounted(() => dashboardStore.loadAndUpdateCache(false, 'once'));
 ```
 
-**Pattern source**: `training-portal/packages/shared/src/stores/cache.ts`
+Use `yarn scaffold → Entity` to generate a model, database class, and matching cache store in one step.
 
 ## 4. Adding a New Entity
 
-Follow these four steps to add any new entity (e.g., `Post`):
+`yarn scaffold → Entity` does all four steps automatically. The manual steps are:
 
 ### Step 1 — Create the model
 ```typescript
@@ -80,11 +79,8 @@ export interface Post extends Model {
   title: string;
   body: string;
   authorId: string;
-  publishedAt: Date | null;
 }
 ```
-
-Add to `packages/shared/src/models/index.ts`.
 
 ### Step 2 — Create the database class
 ```typescript
@@ -101,113 +97,195 @@ export class PostDatabase extends BaseDatabase<Post> {
 }
 ```
 
-Add to `packages/shared/src/db/index.ts`.
-
-### Step 3 — Create the Pinia store
+### Step 3 — Create the cache store
 ```typescript
-// packages/app/src/stores/posts.ts
-import { defineArrayCacheStore } from '@shared/stores/cache';
-import { getPosts } from '@/helpers/db/posts';
+// packages/shared/src/stores/PostStore.ts
+import { defineArrayCacheStore } from './cache';
+import type { Post } from '../models/Post';
 
-export const usePostsStore = defineArrayCacheStore('posts', [], getPosts);
+export const usePostStore = defineArrayCacheStore<Post>(
+  'posts',
+  [],
+  async () => {
+    // const db = new PostDatabase({ provider: getClientProvider() });
+    // return db.listAll();
+    return [];
+  },
+);
 ```
 
-### Step 4 — Create the thin helper
+### Step 4 — Wire the DB helper in your app
 ```typescript
 // packages/app/src/helpers/db/posts.ts
 import { getClientProvider } from './index';
 import { PostDatabase } from '@shared/db/PostDatabase';
 
 export async function getPosts(): Promise<Post[]> {
-  return new PostDatabase({ provider: getClientProvider() }).listByAuthor(currentUserId);
+  return new PostDatabase({ provider: getClientProvider() }).listAll();
 }
 ```
 
-## 5. Swapping the Backend
+## 5. Subcollection Pattern (ChildDatabase)
 
-To switch from Express to Cloud Functions (or vice versa) without touching `packages/app/`:
+For Firestore subcollections (e.g. `posts/{postId}/comments`):
 
-1. Run `npx ts-node scripts/scaffold.ts` and choose a different backend
-2. Or manually: change `VITE_BACKEND` in `.env` and install the new adapter package
-3. The adapter wiring in `bootstrap/setupAdapters.ts` is the only file that changes
-
-The core rule: `packages/app/src/` imports `BackendPort`, never `express` or `firebase-functions`. Only the adapter package imports the concrete SDK.
-
-**Cloud Functions → Express:**
-```bash
-yarn workspace @vue-firebase-express/adapter-express add express cors
-# Update setupAdapters.ts to use ExpressAdapter
-```
-
-**Express → Cloud Functions:**
-```bash
-cd packages/functions && yarn add firebase-functions firebase-admin
-# Update setupAdapters.ts to use CloudFunctionsAdapter
-```
-
-## 6. Swapping the UI Framework
-
-Vuetify and Tailwind both implement `UIFrameworkPort`. The Vue app only calls `app.use(uiPlugin)` — it never imports Vuetify or Tailwind directly.
-
-**Switch from Vuetify to Tailwind:**
-```bash
-npx ts-node scripts/scaffold.ts  # choose tailwind
-# Or manually:
-yarn workspace @vue-firebase-express/app add -D tailwindcss autoprefixer postcss
-# Add tailwind.config.js using toTailwindConfig() from packages/adapters/ui/tailwind/tokens.ts
-# VITE_UI=tailwind in .env
-```
-
-Note: `TailwindAdapter.createPlugin()` returns a no-op Vue plugin because Tailwind runs at build time via PostCSS. The adapter's value is in `toTailwindConfig()` which maps `DesignTokens` to `tailwind.config.js`'s `theme.extend` block.
-
-## 7. Design Token Customization
-
-`DesignTokens` is the flat token contract in `packages/shared/src/ports/DesignSystem.port.ts`. All three preset token sets (`DefaultTokens`, `ShadcnTokens`, `DaisyUITokens`) implement it.
-
-**Override a preset:**
 ```typescript
-// packages/app/src/bootstrap/myTokens.ts
-import { DefaultTokens } from '@vue-firebase-express/adapter-design-system';
-import type { DesignTokens } from '@vue-firebase-express/shared';
+// packages/shared/src/db/CommentDatabase.ts
+import { ChildDatabase } from './ChildDatabase';
+import type { Comment } from '../models/Comment';
+import type { PostDatabase } from './PostDatabase';
 
-export const MyTokens: DesignTokens = {
-  ...DefaultTokens,
-  colors: {
-    ...DefaultTokens.colors,
-    primary: '#FF6B00',        // your brand color
-    onPrimary: '#FFFFFF',
+export class CommentDatabase extends ChildDatabase<Comment, PostDatabase> {
+  collectionName() { return 'comments'; }
+}
+
+// Usage — Firestore path becomes: posts/<postId>/comments
+const postDb = new PostDatabase({ provider: getClientProvider() });
+const commentDb = new CommentDatabase({
+  provider: getClientProvider(),
+  parentId: postId,
+  parentDb: postDb,
+});
+```
+
+`ChildDatabase` calls `this.provider.setParentPath('posts/<postId>')` in its constructor, so every subsequent query scopes automatically to the subcollection.
+
+## 6. Swapping the Backend
+
+```bash
+yarn scaffold → Switch adapter → choose cloud-functions / express / bun
+```
+
+This rewrites `src/index.ts` (top + bottom), updates `package.json` deps, and updates `build.mjs` — the registered callables and routes in the middle are untouched.
+
+**What changes per adapter:**
+
+| | Cloud Functions | Express | Bun/Hono |
+|---|---|---|---|
+| Deploy | `firebase deploy --only functions` | Docker / Railway / Render | Fly.io / VPS with Bun |
+| Dev | `firebase emulators:start` | `yarn <name>:dev` (tsx watch) | `yarn <name>:dev` (bun --watch) |
+| Auth init | Automatic (ADC) | `initAdmin()` | `initAdmin()` |
+| HTTP framework | Firebase Functions | Express + cors | Hono |
+| Scheduling | Cloud Scheduler (automatic) | `GET /__scheduled/<name>` | `GET /__scheduled/<name>` |
+
+**Service account for Express / Bun** — set one of these env vars before `initAdmin()`:
+```bash
+SERVICE_ACCOUNT_JSON='{"type":"service_account",...}'  # inline JSON (secrets manager)
+SERVICE_ACCOUNT_PATH=/path/to/service-account.json     # file path
+GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json        # ADC standard var
+# Or: run in Cloud Run / GKE — ADC is automatic, no var needed
+```
+
+## 7. Swapping the UI Framework
+
+```bash
+yarn scaffold → Switch adapter → Frontend package → choose vuetify / tailwind / none
+```
+
+The Vue app only calls `app.use(uiPlugin)` in `main.ts`. It never imports Vuetify or Tailwind CSS directly. All Vuetify-specific component usage lives only in view files, which the scaffold regenerates when you switch.
+
+**Dark mode:** `useTheme()` from `app/src/composables/useTheme.ts` — uses Vuetify's `useTheme()` under the hood, toggle with `useDarkMode().toggle()`.
+
+## 8. Backend Auth Middleware
+
+All auth helpers live in `packages/shared/src/helpers/backend.ts`:
+
+```typescript
+// withAuth — most common: requires auth + catches ApiError
+adapter.registerCallable('getProfile', (_data, ctx) =>
+  withAuth(ctx, async (uid) => {
+    return new UserDatabase({ provider: new AdminClientProvider({ context: { auth: { uid } } }) }).get(uid);
+  })
+);
+
+// requireAdmin — checks token.admin === true (set via custom claims)
+adapter.registerCallable('approveUser', (data, ctx) =>
+  withErrorHandling(async () => {
+    requireAdmin(ctx);
+    // ...
+  })
+);
+
+// Errors thrown in handlers are caught by withErrorHandling and returned as:
+// { code: 401, message: "Not authenticated" }
+// The frontend createCaller re-throws these as ApiError instances.
+```
+
+| Helper | What it does |
+|---|---|
+| `withAuth(ctx, fn)` | Asserts auth exists + runs `fn(uid)` + catches `ApiError` |
+| `requireAuth(ctx)` | Throws `ApiError(401)` if no auth token |
+| `requireAdmin(ctx)` | Throws `ApiError(403)` if `token.admin !== true` |
+| `withErrorHandling(fn)` | Catches `ApiError`, returns `{ code, message }` instead of crashing |
+
+## 9. Notification / Toast System
+
+```typescript
+import { useNotificationStore } from '@/stores/notification';
+
+const notify = useNotificationStore();
+notify.success('Profile saved');
+notify.error('Something went wrong');
+notify.info('Processing...');
+notify.warn('Session expires soon');
+
+// Or with custom timeout (ms):
+notify.push('Done!', 'success', 8000);
+```
+
+Toasts auto-dismiss after 4 seconds by default. The `v-snackbar` loop in `App.vue` renders them stacked in the bottom-right corner.
+
+## 10. Storage Patterns
+
+**Simple upload (small files < 5 MB):**
+```typescript
+const storage = new FirebaseStorageAdapter(firebaseApp);
+const url = await storage.upload('avatars/uid.jpg', file, { contentType: 'image/jpeg' });
+```
+
+**Resumable upload with progress (large files):**
+```typescript
+const task = storage.uploadResumable('videos/uid.mp4', file, {
+  onProgress: ({ bytesTransferred, totalBytes }) => {
+    progress.value = Math.round(bytesTransferred / totalBytes * 100);
   },
-};
+});
+// task.pause() / task.resume() / task.cancel()
+const url = await task.result;
 ```
 
-Pass `MyTokens` to your UI adapter in `setupAdapters.ts`:
+**Presigned URL (server-side — no file bytes through your server):**
 ```typescript
-const uiPlugin = new VuetifyAdapter().createPlugin(MyTokens);
+// Server callable — generates a signed URL, returns it to the browser
+adapter.registerCallable('getUploadUrl', (data: { path: string; contentType: string }, ctx) =>
+  withAuth(ctx, async () => {
+    const storage = new AdminStorageAdapter();
+    return { url: await storage.getSignedUploadUrl(data.path, data.contentType) };
+  })
+);
+
+// Browser — uploads directly to GCS with a PUT request
+const { url } = await getUploadUrl({ path: 'avatars/uid.jpg', contentType: 'image/jpeg' });
+await fetch(url, { method: 'PUT', body: file, headers: { 'Content-Type': 'image/jpeg' } });
 ```
 
-The token shape maps to framework-specific theme APIs via the adapter:
-- Vuetify: `toVuetifyColors()` in `packages/adapters/ui/vuetify/tokens.ts`
-- Tailwind: `toTailwindConfig()` in `packages/adapters/ui/tailwind/tokens.ts`
+## 11. Monorepo Conventions
 
-## 8. Monorepo Conventions
+All packages live in the root Yarn workspace. Cross-package imports use esbuild aliases at build time — never relative paths that cross package boundaries (except for server-only submodules like `AdminClientProvider` and `initAdmin`).
 
-**Why `packages/functions` is excluded from root workspaces:**
-
-Cloud Functions must compile to CommonJS (`"type": "commonjs"`) and targets Node 24, while all other packages use ESM (`"type": "module"`). Mixing these in a single Yarn workspace causes hoisting conflicts with `firebase-admin` (which ships different bundles for ESM vs CJS). The solution from training-portal: `functions` manages its own `yarn.lock` and `node_modules`.
-
-This is the same reason training-portal's `functions`, `ai`, `reports`, and `watch-providers` are all excluded from the root workspace.
-
-**Workspace membership rules:**
-
-| Package | In root workspaces? | Reason |
+| Package | Type | Notes |
 |---|---|---|
-| `shared` | ✅ Yes | ESM library, depended on by all |
-| `app` | ✅ Yes | ESM SPA, Vite build |
-| `adapters/*` | ✅ Yes | ESM adapter packages, peer deps |
-| `functions` | ❌ No | CommonJS, Node runtime, firebase-admin |
+| `shared` | ESM library | Depended on by all packages |
+| `app` | ESM SPA | Vite build, imports via `@shared/*` alias |
+| `functions` | CommonJS | Node 22, firebase-admin, esbuild bundle |
+| `adapters/*` | ESM | Peer deps only; resolved directly at build time |
 
-**Cross-package imports:**
-- Use path aliases: `@shared/` → `packages/shared/src/` (configured in each package's `tsconfig.json` and `vite.config.ts`)
-- Never use relative paths that cross package boundaries (`../../shared/src/...`)
-- `adapters/*` packages import port types from `@vue-firebase-express/shared`
-- `app` imports helpers from `@shared/*` via alias; never imports from adapter packages directly (only via `setupAdapters.ts`)
+**esbuild alias pattern** (in each package's `build.mjs`):
+```js
+alias: {
+  '@vue-firebase-express/shared': resolve(__dirname, '../shared/src/index.ts'),
+  '@vue-firebase-express/adapter-cloud-functions': resolve(__dirname, '../adapters/backend/cloud-functions/src/CloudFunctionsAdapter.ts'),
+}
+```
+
+This means subpath imports like `@vue-firebase-express/shared/src/providers/AdminClientProvider` break esbuild (it tries to append the suffix to the resolved file path). Use a relative path instead: `../../shared/src/providers/AdminClientProvider`.

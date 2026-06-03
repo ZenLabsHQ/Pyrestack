@@ -1,3 +1,6 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import type { Context } from 'hono';
 import type {
   BackendPort,
   BackendRequest,
@@ -8,168 +11,159 @@ import type {
   ScheduledHandler,
   HttpMethod,
 } from '@vue-firebase-express/shared';
+import { ApiError } from '@vue-firebase-express/shared';
 
-// Minimal ambient declaration so this file compiles without @types/bun at the
-// port layer. Consumers running under the Bun runtime will have the full types
-// via their devDependency.
-declare global {
-  // eslint-disable-next-line no-var
-  var Bun: {
-    serve(options: {
-      port: number;
-      fetch: (req: Request) => Promise<Response>;
-    }): void;
-  };
-}
+// Bun global is available in the Bun runtime — typed by @types/bun in the consuming package
+declare const Bun: {
+  serve(options: { port: number; fetch: (req: Request) => Response | Promise<Response> }): { port: number };
+};
 
-interface RouteEntry {
-  method: HttpMethod;
-  handler: RouteHandler;
+export interface BunAdapterOptions {
+  /**
+   * Verifies a Firebase ID token from the Authorization header.
+   * Inject admin.auth().verifyIdToken in your index.ts.
+   *
+   * Example:
+   *   import * as admin from 'firebase-admin';
+   *   const adapter = new BunAdapter({
+   *     verifyToken: (token) => admin.auth().verifyIdToken(token),
+   *   });
+   */
+  verifyToken?: (token: string) => Promise<{ uid: string; [key: string]: unknown }>;
+  /** Hono cors middleware options. Defaults to allow all origins. */
+  cors?: Parameters<typeof cors>[0];
 }
 
 export class BunAdapter implements BackendPort {
-  private readonly routes = new Map<string, RouteEntry>();
-  private readonly callables = new Map<string, CallableHandler>();
-  private readonly scheduled = new Map<string, ScheduledHandler>();
+  private readonly app: Hono;
+  private readonly options: BunAdapterOptions;
+
+  constructor(options: BunAdapterOptions = {}) {
+    this.options = options;
+    this.app = new Hono();
+    this.app.use('*', cors(options.cors));
+  }
+
+  private async parseBody(c: Context): Promise<unknown> {
+    const method = c.req.method.toUpperCase();
+    if (method === 'GET' || method === 'DELETE') return undefined;
+    const ct = c.req.header('content-type') ?? '';
+    if (ct.includes('application/json')) {
+      try { return await c.req.json(); } catch { return undefined; }
+    }
+    return c.req.text();
+  }
+
+  private toBackendReq(c: Context, body: unknown): BackendRequest {
+    const url = new URL(c.req.url);
+    const query: Record<string, string> = {};
+    url.searchParams.forEach((v, k) => { query[k] = v; });
+
+    const headers: Record<string, string | string[]> = {};
+    c.req.raw.headers.forEach((v, k) => { headers[k] = v; });
+
+    return {
+      body,
+      params: c.req.param() as Record<string, string>,
+      query,
+      headers,
+    };
+  }
+
+  private buildRes(c: Context): { res: BackendResponse; reply: () => Response } {
+    let statusCode = 200;
+    let responseBody: unknown = null;
+    let isJson = true;
+    let resolved = false;
+
+    const res: BackendResponse = {
+      status: (code) => { statusCode = code; return res; },
+      json: (data) => {
+        if (resolved) return;
+        resolved = true;
+        responseBody = data;
+        isJson = true;
+      },
+      send: (data) => {
+        if (resolved) return;
+        resolved = true;
+        responseBody = data;
+        isJson = false;
+      },
+    };
+
+    const reply = () =>
+      isJson
+        ? c.json(responseBody as Record<string, unknown>, statusCode)
+        : c.text(responseBody as string, statusCode);
+
+    return { res, reply };
+  }
 
   registerRoute(method: HttpMethod, path: string, handler: RouteHandler): void {
-    this.routes.set(`${method}:${path}`, { method, handler });
+    this.app.on(method, path, async (c: Context) => {
+      const body = await this.parseBody(c);
+      const { res, reply } = this.buildRes(c);
+      await handler(this.toBackendReq(c, body), res);
+      return reply();
+    });
   }
 
   registerCallable<TData = unknown, TResult = unknown>(
     name: string,
     handler: CallableHandler<TData, TResult>,
   ): void {
-    // Store as a generic CallableHandler; the TData/TResult cast happens at
-    // call time inside handleRequest.
-    this.callables.set(name, handler as CallableHandler);
-    this.routes.set(`POST:/__callable/${name}`, {
-      method: 'POST',
-      handler: async (req, res) => {
-        const body = req.body as {
-          data: TData;
-          auth?: { uid: string; token: Record<string, unknown> };
-        };
-        const ctx: CallableContext = {
-          auth: body.auth ? { uid: body.auth.uid, token: body.auth.token } : undefined,
-        };
+    this.app.post(`/__callable/${name}`, async (c: Context) => {
+      const body = (await c.req.json()) as { data: TData };
+
+      const ctx: CallableContext = { auth: undefined };
+      const authHeader = c.req.header('authorization') ?? '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+
+      if (token && this.options.verifyToken) {
         try {
-          const result = await handler(body.data, ctx);
-          res.json({ result });
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : 'Internal error';
-          res.status(500).json({ error: { message } });
+          const decoded = await this.options.verifyToken(token);
+          ctx.auth = { uid: decoded.uid, token: decoded };
+        } catch {
+          // Invalid token — let requireAuth() in the handler throw ApiError(401)
         }
-      },
+      }
+
+      try {
+        const result = await handler(body.data, ctx);
+        return c.json({ result });
+      } catch (err: unknown) {
+        if (err instanceof ApiError) {
+          return c.json({ error: err.toResponse() }, err.code);
+        }
+        const message = err instanceof Error ? err.message : 'Internal error';
+        return c.json({ error: { code: 500, message } }, 500);
+      }
     });
   }
 
-  registerScheduled(name: string, _schedule: string, handler: ScheduledHandler): void {
+  registerScheduled(name: string, schedule: string, handler: ScheduledHandler): void {
     console.warn(
-      `BunAdapter: Scheduled function "${name}" registered with schedule "${_schedule}". ` +
-        'Bun does not natively support cron scheduling. ' +
-        'Use an external cron service to call GET /__scheduled/' +
-        name +
-        ' on your desired schedule.',
+      `[BunAdapter] "${name}" scheduled as "${schedule}". ` +
+        `Call GET /__scheduled/${name} from an external cron service (GitHub Actions, Cloud Scheduler, etc.).`,
     );
-
-    this.scheduled.set(name, handler);
-    this.routes.set(`GET:/__scheduled/${name}`, {
-      method: 'GET',
-      handler: async (_req, res) => {
-        try {
-          await handler({ scheduleTime: new Date().toISOString() });
-          res.json({ ok: true, name, triggeredAt: new Date().toISOString() });
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : 'Internal error';
-          res.status(500).json({ error: { message } });
+    this.app.get(`/__scheduled/${name}`, async (c: Context) => {
+      try {
+        await handler({ scheduleTime: new Date().toISOString() });
+        return c.json({ ok: true, name, triggeredAt: new Date().toISOString() });
+      } catch (err: unknown) {
+        if (err instanceof ApiError) {
+          return c.json({ error: err.toResponse() }, err.code);
         }
-      },
+        const message = err instanceof Error ? err.message : 'Internal error';
+        return c.json({ error: { code: 500, message } }, 500);
+      }
     });
   }
 
   start(port = 8080): Promise<void> {
-    Bun.serve({ port, fetch: this.handleRequest.bind(this) });
-    console.log(`BunAdapter: listening on port ${port}`);
+    Bun.serve({ port, fetch: this.app.fetch });
+    console.log(`[BunAdapter] listening on :${port}`);
     return Promise.resolve();
-  }
-
-  async handleRequest(req: Request): Promise<Response> {
-    const url = new URL(req.url);
-    const method = req.method.toUpperCase() as HttpMethod;
-    const pathname = url.pathname;
-
-    const key = `${method}:${pathname}`;
-    const entry = this.routes.get(key);
-
-    if (!entry) {
-      return new Response('Not found', { status: 404 });
-    }
-
-    // Parse body for non-GET/HEAD requests
-    let body: unknown = undefined;
-    if (method !== 'GET' && method !== 'DELETE') {
-      const contentType = req.headers.get('content-type') ?? '';
-      if (contentType.includes('application/json')) {
-        try {
-          body = (await req.json()) as unknown;
-        } catch {
-          body = undefined;
-        }
-      } else {
-        body = await req.text();
-      }
-    }
-
-    // Convert query params
-    const query: Record<string, string> = {};
-    url.searchParams.forEach((value, key) => {
-      query[key] = value;
-    });
-
-    // Convert headers
-    const headers: Record<string, string | string[]> = {};
-    req.headers.forEach((value, key) => {
-      headers[key] = value;
-    });
-
-    const backendReq: BackendRequest = {
-      body,
-      params: {},
-      query,
-      headers,
-    };
-
-    // Accumulate response state
-    let statusCode = 200;
-    let responseBody: string | null = null;
-    let responseContentType = 'text/plain';
-    let resolved = false;
-
-    const backendRes: BackendResponse = {
-      status: (code: number) => {
-        statusCode = code;
-        return backendRes;
-      },
-      json: (data: unknown) => {
-        if (resolved) return;
-        resolved = true;
-        responseBody = JSON.stringify(data);
-        responseContentType = 'application/json';
-      },
-      send: (data: string) => {
-        if (resolved) return;
-        resolved = true;
-        responseBody = data;
-        responseContentType = 'text/plain';
-      },
-    };
-
-    await entry.handler(backendReq, backendRes);
-
-    return new Response(responseBody ?? '', {
-      status: statusCode,
-      headers: { 'Content-Type': responseContentType },
-    });
   }
 }

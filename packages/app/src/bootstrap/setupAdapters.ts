@@ -39,6 +39,7 @@ export async function setupAdapters(): Promise<AdapterConfig> {
       defaultTheme: 'light',
       themes: {
         light: {
+          dark: false,
           colors: {
             primary: defaultTokens.colors.primary,
             secondary: defaultTokens.colors.secondary,
@@ -49,7 +50,22 @@ export async function setupAdapters(): Promise<AdapterConfig> {
             warning: defaultTokens.colors.warning,
           },
         },
+        dark: {
+          dark: true,
+          colors: {
+            primary: defaultTokens.colors.primary,
+            secondary: defaultTokens.colors.secondary,
+            background: '#121212',
+            surface: '#1E1E1E',
+            error: defaultTokens.colors.error,
+            success: defaultTokens.colors.success,
+            warning: defaultTokens.colors.warning,
+            'on-background': '#FFFFFF',
+            'on-surface': '#FFFFFF',
+          },
+        },
       },
+      variations: false,
     },
     icons: { defaultSet: 'mdi' },
   });

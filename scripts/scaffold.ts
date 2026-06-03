@@ -663,15 +663,115 @@ export async function updateUser(id: string, data: Optional<User>): Promise<void
     generated.push(path.join(pkgDir, 'src/router/index.ts'));
   }
 
-  // src/views/ — copy from packages/app
-  const viewsSrc = path.join(PACKAGES, 'app/src/views');
+  // src/views/
   const viewsDest = path.join(pkgDir, 'src/views');
-  if (fs.existsSync(viewsSrc)) {
-    fs.mkdirSync(viewsDest, { recursive: true });
-    for (const file of fs.readdirSync(viewsSrc)) {
-      fs.copyFileSync(path.join(viewsSrc, file), path.join(viewsDest, file));
-      generated.push(path.join(viewsDest, file));
+  fs.mkdirSync(viewsDest, { recursive: true });
+  if (ui === 'vuetify') {
+    // Copy Vuetify-specific views from the reference app
+    const viewsSrc = path.join(PACKAGES, 'app/src/views');
+    if (fs.existsSync(viewsSrc)) {
+      for (const file of fs.readdirSync(viewsSrc)) {
+        fs.copyFileSync(path.join(viewsSrc, file), path.join(viewsDest, file));
+        generated.push(path.join(viewsDest, file));
+      }
     }
+  } else {
+    // Generate minimal plain Vue views (tailwind or none)
+    write(
+      path.join(viewsDest, 'SignInView.vue'),
+      `<template>
+  <div class="min-h-screen flex items-center justify-center">
+    <div class="w-full max-w-sm p-8">
+      <h1 class="text-2xl font-semibold mb-6">Sign In</h1>
+      <form @submit.prevent="submit">
+        <input v-model="email" type="email" placeholder="Email" required class="block w-full mb-3 px-3 py-2 border rounded" />
+        <input v-model="password" type="password" placeholder="Password" required class="block w-full mb-3 px-3 py-2 border rounded" />
+        <p v-if="error" class="text-red-600 mb-3 text-sm">{{ error }}</p>
+        <button type="submit" :disabled="loading" class="w-full py-2 px-4 bg-blue-600 text-white rounded">
+          {{ loading ? 'Signing in…' : 'Sign In' }}
+        </button>
+      </form>
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { ref } from 'vue';
+import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
+import { useRouter } from 'vue-router';
+const router = useRouter();
+const email = ref('');
+const password = ref('');
+const error = ref('');
+const loading = ref(false);
+async function submit() {
+  error.value = '';
+  loading.value = true;
+  try {
+    await signInWithEmailAndPassword(getAuth(), email.value, password.value);
+    await router.push('/');
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : 'Authentication failed';
+  } finally {
+    loading.value = false;
+  }
+}
+</script>
+`,
+    );
+    generated.push(path.join(viewsDest, 'SignInView.vue'));
+
+    write(
+      path.join(viewsDest, 'OnboardingView.vue'),
+      `<template>
+  <div class="min-h-screen flex items-center justify-center">
+    <div class="text-center">
+      <h1 class="text-3xl font-semibold mb-4">Welcome!</h1>
+      <p class="text-gray-600 mb-6">Let's get you set up.</p>
+      <button @click="complete" class="px-6 py-2 bg-blue-600 text-white rounded">Continue</button>
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { useRouter } from 'vue-router';
+const router = useRouter();
+async function complete() {
+  await router.push('/dashboard');
+}
+</script>
+`,
+    );
+    generated.push(path.join(viewsDest, 'OnboardingView.vue'));
+
+    write(
+      path.join(viewsDest, 'DashboardView.vue'),
+      `<template>
+  <div class="p-8">
+    <h1 class="text-2xl font-semibold mb-4">Dashboard</h1>
+    <p class="text-gray-600">Your content goes here.</p>
+  </div>
+</template>
+`,
+    );
+    generated.push(path.join(viewsDest, 'DashboardView.vue'));
+
+    write(
+      path.join(viewsDest, 'NotFoundView.vue'),
+      `<template>
+  <div class="min-h-screen flex items-center justify-center">
+    <div class="text-center">
+      <h1 class="text-6xl font-bold text-gray-300 mb-4">404</h1>
+      <p class="text-xl text-gray-600 mb-6">Page Not Found</p>
+      <button @click="router.push('/')" class="px-6 py-2 bg-blue-600 text-white rounded">Go Home</button>
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { useRouter } from 'vue-router';
+const router = useRouter();
+</script>
+`,
+    );
+    generated.push(path.join(viewsDest, 'NotFoundView.vue'));
   }
 
   // Update root configs
@@ -864,6 +964,7 @@ export = adapter.getExports();
           [`@${scope}/adapter-bun`]: '*',
           [`@${scope}/shared`]: '*',
           'firebase-admin': '^13.0.0',
+          'hono': '^4.0.0',
         };
 
     const devDeps = isExpress
@@ -877,7 +978,6 @@ export = adapter.getExports();
       : {
           '@types/bun': '^1.0.0',
           esbuild: '^0.25.0',
-          tsx: '^4.22.0',
           typescript: '5.4.2',
         };
 
@@ -888,9 +988,10 @@ export = adapter.getExports();
       type: 'module',
       main: 'lib/index.js',
       scripts: {
-        dev: 'tsx watch src/index.ts',
-        build: 'node build.mjs',
-        start: 'node lib/index.js',
+        // Bun runs TypeScript natively — no tsx needed
+        dev: 'bun --watch src/index.ts',
+        build: 'bun build.mjs',
+        start: 'bun lib/index.js',
       },
       dependencies: deps,
       devDependencies: devDeps,
@@ -930,20 +1031,30 @@ console.log('[${name}] build complete → lib/index.js');
       path.join(pkgDir, 'src/index.ts'),
       `import * as admin from 'firebase-admin';
 import { ${adapterClass} } from '${adapterPkg}';
+import { initAdmin } from '../../shared/src/helpers/initAdmin';
+import { withAuth } from '../../shared/src/helpers/backend';
 
-admin.initializeApp();
+// Reads SERVICE_ACCOUNT_JSON / SERVICE_ACCOUNT_PATH / GOOGLE_APPLICATION_CREDENTIALS / ADC
+initAdmin();
 
-const adapter = new ${adapterClass}();
+const adapter = new ${adapterClass}({
+  verifyToken: (token) => admin.auth().verifyIdToken(token),
+});
 
 // ─── Register your routes and callables below ─────────────────────────────────
 
-adapter.registerCallable('ping', async (_data, _ctx) => {
+adapter.registerCallable('ping', async () => {
   return { pong: true, timestamp: new Date().toISOString() };
 });
 
-// adapter.registerRoute('GET', '/api/hello', async (_req, res) => {
-//   res.json({ message: 'Hello from ${name}!' });
-// });
+// adapter.registerCallable('getProfile', (_data, ctx) =>
+//   withAuth(ctx, async (uid) => {
+//     // Use database classes from shared — same class, different provider
+//     // const { AdminClientProvider } = await import('../../shared/src/providers/AdminClientProvider');
+//     // const { UserDatabase } = await import('../../shared/src/db/UserDatabase');
+//     // return new UserDatabase({ provider: new AdminClientProvider({ context: { auth: { uid } } }) }).get(uid);
+//   }),
+// );
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -981,6 +1092,555 @@ void adapter.start(parseInt(process.env.PORT ?? '8080'));
     console.log('    bun packages/' + name + '/src/index.ts');
   }
   console.log();
+}
+
+// ─── Switch adapter ───────────────────────────────────────────────────────────
+
+type BackendAdapterChoice = 'cloud-functions' | 'express' | 'bun';
+type FrontendUIChoice = 'vuetify' | 'tailwind' | 'none';
+
+function detectBackendAdapter(indexContent: string): BackendAdapterChoice | null {
+  if (indexContent.includes('CloudFunctionsAdapter')) return 'cloud-functions';
+  if (indexContent.includes('ExpressAdapter')) return 'express';
+  if (indexContent.includes('BunAdapter')) return 'bun';
+  return null;
+}
+
+function detectFrontendUI(setupAdaptersContent: string): FrontendUIChoice {
+  if (setupAdaptersContent.includes('createVuetify')) return 'vuetify';
+  if (setupAdaptersContent.includes('tailwind')) return 'tailwind';
+  return 'none';
+}
+
+function extractMiddleSection(indexContent: string): string {
+  const startMarker = '// ─── Register';
+  const endMarker = '// ─────────────────────────────────────────────────────────────────────────────';
+  const startIdx = indexContent.indexOf(startMarker);
+  const endIdx = indexContent.indexOf(endMarker);
+  if (startIdx === -1 || endIdx === -1) return '';
+  return indexContent.slice(startIdx, endIdx + endMarker.length);
+}
+
+function buildBackendIndexTs(adapter: BackendAdapterChoice, scope: string, middleSection: string): string {
+  const topMap: Record<BackendAdapterChoice, string> = {
+    'cloud-functions': `import * as admin from 'firebase-admin';
+import { CloudFunctionsAdapter } from '@${scope}/adapter-cloud-functions';
+
+admin.initializeApp();
+
+const adapter = new CloudFunctionsAdapter();`,
+    express: `import * as admin from 'firebase-admin';
+import { ExpressAdapter } from '@${scope}/adapter-express';
+
+admin.initializeApp();
+
+const adapter = new ExpressAdapter();`,
+    bun: `import * as admin from 'firebase-admin';
+import { BunAdapter } from '@${scope}/adapter-bun';
+
+admin.initializeApp();
+
+const adapter = new BunAdapter();`,
+  };
+
+  const bottomMap: Record<BackendAdapterChoice, string> = {
+    'cloud-functions': `export = adapter.getExports();`,
+    express: `void adapter.start(parseInt(process.env.PORT ?? '8080'));`,
+    bun: `void adapter.start(parseInt(process.env.PORT ?? '8080'));`,
+  };
+
+  return `${topMap[adapter]}\n\n${middleSection}\n\n${bottomMap[adapter]}\n`;
+}
+
+function switchBackendPackageJson(
+  pkgJson: Record<string, unknown>,
+  from: BackendAdapterChoice,
+  to: BackendAdapterChoice,
+  scope: string,
+): Record<string, unknown> {
+  const deps = (pkgJson.dependencies ?? {}) as Record<string, string>;
+  const devDeps = (pkgJson.devDependencies ?? {}) as Record<string, string>;
+
+  // Remove old adapter-specific deps
+  if (from === 'cloud-functions') {
+    delete deps['firebase-functions'];
+  } else if (from === 'express') {
+    delete deps[`@${scope}/adapter-express`];
+    delete deps['cors'];
+    delete deps['express'];
+    delete devDeps['@types/cors'];
+    delete devDeps['@types/express'];
+    delete devDeps['tsx'];
+  } else if (from === 'bun') {
+    delete deps[`@${scope}/adapter-bun`];
+    delete deps['hono'];
+    delete devDeps['@types/bun'];
+  }
+
+  // Add new adapter-specific deps
+  if (to === 'cloud-functions') {
+    deps['firebase-functions'] = '^6.0.0';
+  } else if (to === 'express') {
+    deps[`@${scope}/adapter-express`] = '*';
+    deps['cors'] = '^2.8.5';
+    deps['express'] = '^4.18.0';
+    devDeps['@types/cors'] = '^2.8.17';
+    devDeps['@types/express'] = '^5.0.0';
+    devDeps['tsx'] = '^4.22.0';
+  } else if (to === 'bun') {
+    deps[`@${scope}/adapter-bun`] = '*';
+    deps['hono'] = '^4.0.0';
+    devDeps['@types/bun'] = '^1.0.0';
+    delete devDeps['tsx'];
+  }
+
+  // Update type field
+  pkgJson.type = to === 'cloud-functions' ? 'commonjs' : 'module';
+
+  // Update scripts
+  const scripts = (pkgJson.scripts ?? {}) as Record<string, string>;
+  if (to === 'cloud-functions') {
+    delete scripts['dev'];
+    delete scripts['start'];
+  } else if (to === 'bun') {
+    scripts['dev'] = 'bun --watch src/index.ts';
+    scripts['build'] = 'bun build.mjs';
+    scripts['start'] = 'bun lib/index.js';
+  } else {
+    scripts['dev'] = 'tsx watch src/index.ts';
+    scripts['build'] = 'node build.mjs';
+    scripts['start'] = 'node lib/index.js';
+  }
+
+  return { ...pkgJson, dependencies: deps, devDependencies: devDeps, scripts };
+}
+
+function switchBuildMjs(to: BackendAdapterChoice, scope: string, pkgDir: string): string {
+  const pkgName = path.basename(pkgDir);
+
+  const format = to === 'cloud-functions' ? 'cjs' : 'esm';
+
+  const adapterPkgKey =
+    to === 'cloud-functions'
+      ? `@${scope}/adapter-cloud-functions`
+      : to === 'express'
+        ? `@${scope}/adapter-express`
+        : `@${scope}/adapter-bun`;
+
+  const adapterSrcPath =
+    to === 'cloud-functions'
+      ? `'../adapters/backend/cloud-functions/src/CloudFunctionsAdapter.ts'`
+      : to === 'express'
+        ? `'../adapters/backend/express/src/ExpressAdapter.ts'`
+        : `'../adapters/backend/bun/src/BunAdapter.ts'`;
+
+  const externalArr =
+    to === 'cloud-functions'
+      ? `['firebase-admin', 'firebase-functions', 'firebase-admin/*', 'firebase-functions/*']`
+      : `['firebase-admin']`;
+
+  return `import { build } from 'esbuild';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+await build({
+  entryPoints: ['src/index.ts'],
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: '${format}',
+  outfile: 'lib/index.js',
+  external: ${externalArr},
+  alias: {
+    '${adapterPkgKey}': resolve(__dirname, ${adapterSrcPath}),
+    '@${scope}/shared': resolve(__dirname, '../shared/src/index.ts'),
+  },
+});
+
+console.log('[${pkgName}] build complete → lib/index.js');
+`;
+}
+
+async function scaffoldSwitchBackend(scope: string) {
+  // Scan for backend packages
+  const entries = fs.readdirSync(PACKAGES, { withFileTypes: true });
+  const backendPkgs: string[] = [];
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const indexPath = path.join(PACKAGES, e.name, 'src/index.ts');
+    if (!fs.existsSync(indexPath)) continue;
+    const content = fs.readFileSync(indexPath, 'utf-8');
+    if (
+      content.includes('CloudFunctionsAdapter') ||
+      content.includes('ExpressAdapter') ||
+      content.includes('BunAdapter')
+    ) {
+      backendPkgs.push(e.name);
+    }
+  }
+
+  if (backendPkgs.length === 0) {
+    console.log('\n  No backend packages found.\n');
+    return;
+  }
+
+  const pkgName = await choose('\nSelect backend package to switch:', backendPkgs as readonly string[] as readonly `${string}`[]);
+
+  const pkgDir = path.join(PACKAGES, pkgName);
+  const indexPath = path.join(pkgDir, 'src/index.ts');
+  const indexContent = fs.readFileSync(indexPath, 'utf-8');
+  const currentAdapter = detectBackendAdapter(indexContent);
+
+  console.log(`\n  Current adapter: ${currentAdapter ?? 'unknown'}`);
+
+  const ADAPTER_OPTIONS = ['cloud-functions', 'express', 'bun'] as const;
+  const targetAdapter = await choose('\nSwitch to:', ADAPTER_OPTIONS);
+
+  if (targetAdapter === currentAdapter) {
+    console.log(`\n  Already using ${targetAdapter}. Nothing to do.\n`);
+    return;
+  }
+
+  console.log(`\n  Switching ${pkgName} from ${currentAdapter ?? 'unknown'} → ${targetAdapter}...\n`);
+
+  const changed: string[] = [];
+
+  // 1. Rewrite src/index.ts
+  const middleSection = extractMiddleSection(indexContent);
+  const newIndexContent = buildBackendIndexTs(targetAdapter, scope, middleSection);
+  write(indexPath, newIndexContent);
+  changed.push(indexPath);
+
+  // 2. Update package.json
+  const pkgJsonPath = path.join(pkgDir, 'package.json');
+  const pkgJson = readJson<Record<string, unknown>>(pkgJsonPath);
+  const updatedPkgJson = switchBackendPackageJson(pkgJson, currentAdapter ?? 'cloud-functions', targetAdapter, scope);
+  writeJson(pkgJsonPath, updatedPkgJson);
+  changed.push(pkgJsonPath);
+
+  // 3. Update build.mjs
+  const buildMjsPath = path.join(pkgDir, 'build.mjs');
+  if (fs.existsSync(buildMjsPath)) {
+    const newBuildContent = switchBuildMjs(targetAdapter, scope, pkgDir);
+    write(buildMjsPath, newBuildContent);
+    changed.push(buildMjsPath);
+  }
+
+  // 4. Update firebase.json
+  const fbFile = path.join(ROOT, 'firebase.json');
+  const fb = readJson<FirebaseJson>(fbFile);
+  if (!fb.functions) fb.functions = [];
+
+  if (currentAdapter === 'cloud-functions' && targetAdapter !== 'cloud-functions') {
+    // Remove codebase entry for this package
+    fb.functions = fb.functions.filter((f) => f.source !== `packages/${pkgName}`);
+    writeJson(fbFile, fb);
+    changed.push(fbFile);
+  } else if (currentAdapter !== 'cloud-functions' && targetAdapter === 'cloud-functions') {
+    // Add codebase entry back
+    const codebaseName = pkgName;
+    if (!fb.functions.some((f) => f.source === `packages/${pkgName}`)) {
+      fb.functions.push({
+        source: `packages/${pkgName}`,
+        codebase: codebaseName,
+        ignore: ['node_modules', '.git', 'firebase-debug.log', '*.local', '**/.yarn/install-state.gz', '**/src/**/*.ts'],
+        predeploy: [`yarn workspace @${scope}/${pkgName} build`],
+      });
+      writeJson(fbFile, fb);
+      changed.push(fbFile);
+    }
+  }
+
+  format(changed);
+
+  console.log(`\n  ✅  Switched ${pkgName} → ${targetAdapter}`);
+  console.log('\n  Modified files:');
+  changed.forEach((f) => console.log(`    ${path.relative(ROOT, f)}`));
+  console.log('\n  Next steps:');
+  console.log('    yarn install');
+  if (targetAdapter === 'cloud-functions') {
+    console.log(`    yarn ${pkgName}:build`);
+    console.log('    firebase emulators:start --project demo-project');
+  } else if (targetAdapter === 'express') {
+    console.log(`    yarn ${pkgName}:dev`);
+  } else {
+    console.log(`    bun packages/${pkgName}/src/index.ts`);
+  }
+  console.log();
+}
+
+async function scaffoldSwitchFrontend(scope: string) {
+  // Scan for frontend packages: has vite.config.ts but NOT build.mjs
+  const entries = fs.readdirSync(PACKAGES, { withFileTypes: true });
+  const frontendPkgs: string[] = [];
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const hasViteConfig = fs.existsSync(path.join(PACKAGES, e.name, 'vite.config.ts'));
+    const hasBuildMjs = fs.existsSync(path.join(PACKAGES, e.name, 'build.mjs'));
+    if (hasViteConfig && !hasBuildMjs) {
+      frontendPkgs.push(e.name);
+    }
+  }
+
+  if (frontendPkgs.length === 0) {
+    console.log('\n  No frontend packages found.\n');
+    return;
+  }
+
+  const pkgName = await choose('\nSelect frontend package to switch:', frontendPkgs as readonly string[] as readonly `${string}`[]);
+
+  const pkgDir = path.join(PACKAGES, pkgName);
+  const setupAdaptersPath = path.join(pkgDir, 'src/bootstrap/setupAdapters.ts');
+
+  if (!fs.existsSync(setupAdaptersPath)) {
+    console.log(`\n  Could not find src/bootstrap/setupAdapters.ts in packages/${pkgName}.\n`);
+    return;
+  }
+
+  const setupContent = fs.readFileSync(setupAdaptersPath, 'utf-8');
+  const currentUI = detectFrontendUI(setupContent);
+
+  console.log(`\n  Current UI: ${currentUI}`);
+
+  const FE_UI_OPTIONS = ['vuetify', 'tailwind', 'none'] as const;
+  const targetUI = await choose('\nSwitch to:', FE_UI_OPTIONS);
+
+  if (targetUI === currentUI) {
+    console.log(`\n  Already using ${targetUI}. Nothing to do.\n`);
+    return;
+  }
+
+  console.log(`\n  Switching ${pkgName} from ${currentUI} → ${targetUI}...\n`);
+
+  const changed: string[] = [];
+
+  // 1. Rewrite src/bootstrap/setupAdapters.ts
+  const newSetupContent =
+    targetUI === 'vuetify'
+      ? `import { createVuetify } from 'vuetify';
+import 'vuetify/styles';
+import '@mdi/font/css/materialdesignicons.css';
+import type { UIPlugin } from '@shared/ports/UIFramework.port';
+import type { DesignTokens } from '@shared/ports/DesignSystem.port';
+
+export interface AdapterConfig {
+  uiPlugin: UIPlugin;
+  tokens: DesignTokens;
+}
+
+const defaultTokens: DesignTokens = {
+  colors: {
+    primary: '#1976D2',
+    primaryVariant: '#1565C0',
+    secondary: '#26C6DA',
+    secondaryVariant: '#00ACC1',
+    background: '#FAFAFA',
+    surface: '#FFFFFF',
+    error: '#B00020',
+    success: '#388E3C',
+    warning: '#F57C00',
+    onPrimary: '#FFFFFF',
+    onSecondary: '#000000',
+    onBackground: '#000000',
+    onSurface: '#000000',
+    onError: '#FFFFFF',
+  },
+  typography: { fontFamily: "'Inter', sans-serif", baseFontSize: '16px' },
+  shape: {
+    smallBorderRadius: '4px',
+    mediumBorderRadius: '8px',
+    largeBorderRadius: '16px',
+  },
+  spacing: { unit: '8px' },
+};
+
+export async function setupAdapters(): Promise<AdapterConfig> {
+  const vuetify = createVuetify({
+    theme: {
+      defaultTheme: 'light',
+      themes: {
+        light: {
+          colors: {
+            primary: defaultTokens.colors.primary,
+            secondary: defaultTokens.colors.secondary,
+            background: defaultTokens.colors.background,
+            surface: defaultTokens.colors.surface,
+            error: defaultTokens.colors.error,
+            success: defaultTokens.colors.success,
+            warning: defaultTokens.colors.warning,
+          },
+        },
+      },
+    },
+    icons: { defaultSet: 'mdi' },
+  });
+  return { uiPlugin: vuetify as unknown as UIPlugin, tokens: defaultTokens };
+}
+`
+      : `import type { UIPlugin } from '@shared/ports/UIFramework.port';
+import type { DesignTokens } from '@shared/ports/DesignSystem.port';
+
+export interface AdapterConfig {
+  uiPlugin: UIPlugin;
+  tokens: DesignTokens;
+}
+
+const defaultTokens: DesignTokens = {
+  colors: {
+    primary: '#1976D2',
+    primaryVariant: '#1565C0',
+    secondary: '#26C6DA',
+    secondaryVariant: '#00ACC1',
+    background: '#FAFAFA',
+    surface: '#FFFFFF',
+    error: '#B00020',
+    success: '#388E3C',
+    warning: '#F57C00',
+    onPrimary: '#FFFFFF',
+    onSecondary: '#000000',
+    onBackground: '#000000',
+    onSurface: '#000000',
+    onError: '#FFFFFF',
+  },
+  typography: { fontFamily: "'Inter', sans-serif", baseFontSize: '16px' },
+  shape: {
+    smallBorderRadius: '4px',
+    mediumBorderRadius: '8px',
+    largeBorderRadius: '16px',
+  },
+  spacing: { unit: '8px' },
+};
+
+const noopPlugin: UIPlugin = { install: () => {} };
+
+export async function setupAdapters(): Promise<AdapterConfig> {
+  return { uiPlugin: noopPlugin, tokens: defaultTokens };
+}
+`;
+  write(setupAdaptersPath, newSetupContent);
+  changed.push(setupAdaptersPath);
+
+  // 2. Rewrite src/App.vue
+  const appVuePath = path.join(pkgDir, 'src/App.vue');
+  if (fs.existsSync(appVuePath)) {
+    const newAppVue =
+      targetUI === 'vuetify'
+        ? `<template>\n  <v-app>\n    <router-view />\n  </v-app>\n</template>\n`
+        : `<template>\n  <div id="app">\n    <router-view />\n  </div>\n</template>\n`;
+    write(appVuePath, newAppVue);
+    changed.push(appVuePath);
+  }
+
+  // 3. Update package.json
+  const pkgJsonPath = path.join(pkgDir, 'package.json');
+  const pkgJson = readJson<Record<string, unknown>>(pkgJsonPath);
+  const deps = (pkgJson.dependencies ?? {}) as Record<string, string>;
+  const devDeps = (pkgJson.devDependencies ?? {}) as Record<string, string>;
+
+  // Remove old UI deps
+  if (currentUI === 'vuetify') {
+    delete deps['vuetify'];
+    delete deps['@mdi/font'];
+    delete devDeps['vite-plugin-vuetify'];
+  } else if (currentUI === 'tailwind') {
+    delete deps['tailwindcss'];
+    delete devDeps['tailwindcss'];
+    delete devDeps['@tailwindcss/vite'];
+  }
+
+  // Add new UI deps
+  if (targetUI === 'vuetify') {
+    deps['vuetify'] = '^4.1.0';
+    deps['@mdi/font'] = '^7.4.47';
+    devDeps['vite-plugin-vuetify'] = '^2.1.3';
+  } else if (targetUI === 'tailwind') {
+    devDeps['tailwindcss'] = '^4.0.0';
+    devDeps['@tailwindcss/vite'] = '^4.0.0';
+  }
+
+  writeJson(pkgJsonPath, { ...pkgJson, dependencies: deps, devDependencies: devDeps });
+  changed.push(pkgJsonPath);
+
+  // 4. Update vite.config.ts
+  const viteConfigPath = path.join(pkgDir, 'vite.config.ts');
+  if (fs.existsSync(viteConfigPath)) {
+    let newViteConfig: string;
+    if (targetUI === 'vuetify') {
+      newViteConfig = `import { defineConfig } from 'vite';
+import vue from '@vitejs/plugin-vue';
+import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify';
+import { fileURLToPath, URL } from 'node:url';
+
+export default defineConfig({
+  plugins: [vue({ template: { transformAssetUrls } }), vuetify({ autoImport: true })],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
+    },
+  },
+  server: { port: 3000 },
+});
+`;
+    } else if (targetUI === 'tailwind') {
+      newViteConfig = `import { defineConfig } from 'vite';
+import vue from '@vitejs/plugin-vue';
+import tailwindcss from '@tailwindcss/vite';
+import { fileURLToPath, URL } from 'node:url';
+
+export default defineConfig({
+  plugins: [vue(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
+    },
+  },
+  server: { port: 3000 },
+});
+`;
+    } else {
+      newViteConfig = `import { defineConfig } from 'vite';
+import vue from '@vitejs/plugin-vue';
+import { fileURLToPath, URL } from 'node:url';
+
+export default defineConfig({
+  plugins: [vue()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
+    },
+  },
+  server: { port: 3000 },
+});
+`;
+    }
+    write(viteConfigPath, newViteConfig);
+    changed.push(viteConfigPath);
+  }
+
+  format(changed);
+
+  console.log(`\n  ✅  Switched ${pkgName} → ${targetUI}`);
+  console.log('\n  Modified files:');
+  changed.forEach((f) => console.log(`    ${path.relative(ROOT, f)}`));
+  console.log('\n  Next steps:');
+  console.log('    yarn install');
+  console.log(`    yarn dev:${pkgName}\n`);
+}
+
+async function scaffoldSwitch(scope: string) {
+  const SWITCH_TARGETS = ['Backend package  — change runtime adapter', 'Frontend package  — change UI library'] as const;
+  const target = await choose('\nWhat do you want to switch?', SWITCH_TARGETS);
+
+  if (target === SWITCH_TARGETS[0]) {
+    await scaffoldSwitchBackend(scope);
+  } else {
+    await scaffoldSwitchFrontend(scope);
+  }
 }
 
 // ─── Entity generator ─────────────────────────────────────────────────────────
@@ -1073,10 +1733,38 @@ export class ${PascalName}Database extends BaseDatabase<${PascalName}> {
   write(dbPath, dbContent);
   generated.push(dbPath);
 
+  // Store
+  const storePath = path.join(SHARED_SRC, 'stores', `${PascalName}Store.ts`);
+  const storesIndexPath = path.join(SHARED_SRC, 'stores', 'index.ts');
+  const storeComment = isSubcollection
+    ? `// Partitioned by parentId — instantiate with the parent's ID`
+    : `// TODO: inject your database instance here`;
+  const storeReadFromDb = isSubcollection
+    ? `    // const db = new ${PascalName}Database({ provider: getClientProvider(), parentId: '<${parentEntityName}-id>', parentDb: ${parentEntityName}Db });
+    // return db.listAll();`
+    : `    // const db = new ${PascalName}Database({ provider: getClientProvider() });
+    // return db.listAll();`;
+  const storeContent = `import { defineArrayCacheStore } from './cache';
+import type { ${PascalName} } from '../models/${PascalName}';
+
+${storeComment}
+export const use${PascalName}Store = defineArrayCacheStore<${PascalName}>(
+  '${collectionName}',
+  [],
+  async () => {
+${storeReadFromDb}
+    return [];
+  },
+);
+`;
+  write(storePath, storeContent);
+  generated.push(storePath);
+
   // Update shared index files
   appendToIndex(modelsIndexPath, `export type { ${PascalName} } from './${PascalName}';`);
   appendToIndex(dbIndexPath, `export { ${PascalName}Database } from './${PascalName}Database';`);
-  generated.push(modelsIndexPath, dbIndexPath);
+  appendToIndex(storesIndexPath, `export { use${PascalName}Store } from './${PascalName}Store';`);
+  generated.push(modelsIndexPath, dbIndexPath, storesIndexPath);
 
   format(generated);
 
@@ -1084,9 +1772,11 @@ export class ${PascalName}Database extends BaseDatabase<${PascalName}> {
   console.log('\n  Files:');
   console.log(`    packages/shared/src/models/${PascalName}.ts`);
   console.log(`    packages/shared/src/db/${PascalName}Database.ts`);
+  console.log(`    packages/shared/src/stores/${PascalName}Store.ts`);
   console.log('\n  Updated:');
   console.log('    packages/shared/src/models/index.ts');
   console.log('    packages/shared/src/db/index.ts');
+  console.log('    packages/shared/src/stores/index.ts');
   console.log('\n  Usage:');
   if (isSubcollection) {
     const parentDbVar = parentEntityName + 'Db';
@@ -1111,6 +1801,7 @@ async function main() {
     'Frontend package  — new Vue app (admin, coach, dashboard...)',
     'Backend package   — new API codebase (cloud-functions, express, bun)',
     'Entity            — new Firestore collection (model + database class)',
+    'Switch adapter    — change backend runtime or frontend UI library',
   ] as const;
 
   const action = await choose('What do you want to scaffold?', ACTIONS);
@@ -1120,8 +1811,10 @@ async function main() {
     await scaffoldFrontend(scope);
   } else if (action === ACTIONS[1]) {
     await scaffoldBackend(scope);
-  } else {
+  } else if (action === ACTIONS[2]) {
     await scaffoldEntity();
+  } else {
+    await scaffoldSwitch(scope);
   }
 }
 

@@ -11,15 +11,30 @@ import type {
   HttpMethod,
 } from '@vue-firebase-express/shared';
 
+export interface CloudFunctionsAdapterOptions {
+  region?: string;
+  cors?: string | string[] | boolean;
+}
+
 export class CloudFunctionsAdapter implements BackendPort {
   private exports_: Record<string, unknown> = {};
+  private region: string;
+  private cors: string | string[] | boolean;
+
+  constructor(options: CloudFunctionsAdapterOptions = {}) {
+    this.region = options.region ?? 'us-central1';
+    this.cors = options.cors ?? true;
+  }
 
   registerRoute(method: HttpMethod, path: string, handler: RouteHandler): void {
-    // Derive a valid Cloud Functions name from the path:
-    //   /api/users  →  api_users
     const name = path.replace(/^\//, '').replace(/\//g, '_') || 'root';
 
-    const fn = onRequest((req, res) => {
+    const fn = onRequest({ region: this.region, cors: this.cors }, (req, res) => {
+      if (req.method !== method) {
+        res.status(405).json({ error: `Method ${req.method} not allowed` });
+        return;
+      }
+
       const backendReq: BackendRequest = {
         body: req.body as unknown,
         params: req.params,
@@ -28,27 +43,11 @@ export class CloudFunctionsAdapter implements BackendPort {
       };
 
       let statusCode = 200;
-
       const backendRes: BackendResponse = {
-        status: (code: number) => {
-          statusCode = code;
-          res.status(code);
-          return backendRes;
-        },
-        json: (data: unknown) => {
-          res.status(statusCode).json(data);
-        },
-        send: (data: string) => {
-          res.status(statusCode).send(data);
-        },
+        status: (code: number) => { statusCode = code; res.status(code); return backendRes; },
+        json: (data: unknown) => { res.status(statusCode).json(data); },
+        send: (data: string) => { res.status(statusCode).send(data); },
       };
-
-      // Cloud Functions v2 routes all methods through a single onRequest handler.
-      // Honour the registered method; return 405 for mismatches.
-      if (req.method !== method) {
-        res.status(405).json({ error: `Method ${req.method} not allowed. Expected ${method}.` });
-        return;
-      }
 
       void handler(backendReq, backendRes);
     });
@@ -60,16 +59,12 @@ export class CloudFunctionsAdapter implements BackendPort {
     name: string,
     handler: CallableHandler<TData, TResult>,
   ): void {
-    const fn = onCall({}, async (request) => {
+    const fn = onCall({ region: this.region }, async (request) => {
       const ctx: CallableContext = {
         auth: request.auth
-          ? {
-              uid: request.auth.uid,
-              token: request.auth.token as Record<string, unknown>,
-            }
+          ? { uid: request.auth.uid, token: request.auth.token as Record<string, unknown> }
           : undefined,
       };
-
       return handler(request.data as TData, ctx);
     });
 
@@ -77,24 +72,16 @@ export class CloudFunctionsAdapter implements BackendPort {
   }
 
   registerScheduled(name: string, schedule: string, handler: ScheduledHandler): void {
-    const fn = onSchedule({ schedule }, async (event) => {
+    const fn = onSchedule({ schedule, region: this.region }, async (event) => {
       await handler({ scheduleTime: event.scheduleTime });
     });
-
     this.exports_[name] = fn;
   }
 
-  /** No-op: Firebase manages the HTTP server lifecycle. */
   async start(): Promise<void> {
-    console.log('CloudFunctionsAdapter: start() is a no-op; Firebase handles the server');
+    console.log('CloudFunctionsAdapter: Firebase manages the HTTP server');
   }
 
-  /**
-   * Returns the collected Cloud Functions exports map.
-   *
-   * Usage in functions/src/index.ts:
-   *   module.exports = adapter.getExports();
-   */
   getExports(): Record<string, unknown> {
     return this.exports_;
   }

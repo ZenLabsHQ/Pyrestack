@@ -25,4 +25,4 @@ export type {
 export type { DesignTokens } from './DesignSystem.port';
 export type { UIFrameworkPort, UIPlugin } from './UIFramework.port';
 export type { AuthPort, AuthUser, AuthStateCallback, AuthUnsubscribeFn } from './Auth.port';
-export type { StoragePort } from './Storage.port';
+export type { StoragePort, AdminStoragePort, UploadTask, UploadOptions, UploadProgress, UploadProgressCallback } from './Storage.port';

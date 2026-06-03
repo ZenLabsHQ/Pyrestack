@@ -4,3 +4,7 @@ export * from './providers/index';
 export * from './db/index';
 export * from './stores/index';
 export { useLoader } from './hooks/loader';
+export { withErrorHandling, requireAuth, requireAdmin, withAuth } from './helpers/backend';
+export { createCaller, createApi } from './helpers/api';
+export { dateFromTimestamp, convertTimestamps } from './helpers/timestamp';
+export type { ApiClientConfig, BackendMode } from './helpers/api';

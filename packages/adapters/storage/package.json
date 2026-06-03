@@ -4,9 +4,19 @@
   "private": true,
   "type": "module",
   "main": "FirebaseStorageAdapter.ts",
+  "exports": {
+    ".": "./FirebaseStorageAdapter.ts",
+    "./admin": "./AdminStorageAdapter.ts"
+  },
   "peerDependencies": {
     "@vue-firebase-express/shared": "*",
-    "firebase": "^11.0.0"
+    "firebase": "^11.0.0",
+    "firebase-admin": "^13.0.0"
+  },
+  "peerDependenciesMeta": {
+    "firebase-admin": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "typescript": "5.4.2"

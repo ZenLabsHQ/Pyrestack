@@ -34,6 +34,20 @@
                 {{ isRegister ? 'Create Account' : 'Sign In' }}
               </v-btn>
             </v-form>
+
+            <v-divider class="my-4">
+              <span class="text-medium-emphasis text-body-2">or</span>
+            </v-divider>
+
+            <v-btn
+              variant="outlined"
+              block
+              size="large"
+              :loading="loading"
+              @click="signInWithGoogleHandler"
+            >
+              Sign in with Google
+            </v-btn>
           </v-card-text>
 
           <v-card-actions class="px-6 pb-6">
@@ -49,7 +63,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -58,6 +72,19 @@ const password = ref('');
 const error = ref('');
 const loading = ref(false);
 const isRegister = ref(false);
+
+async function signInWithGoogleHandler() {
+  error.value = '';
+  loading.value = true;
+  try {
+    await signInWithPopup(getAuth(), new GoogleAuthProvider());
+    await router.push('/');
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : 'Google sign-in failed';
+  } finally {
+    loading.value = false;
+  }
+}
 
 async function submit() {
   error.value = '';

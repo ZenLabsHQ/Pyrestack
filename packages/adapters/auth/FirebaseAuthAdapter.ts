@@ -3,8 +3,10 @@ import {
   getAuth,
   getIdToken,
   getIdTokenResult,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   type FirebaseApp,
 } from 'firebase/auth';
@@ -46,6 +48,12 @@ export class FirebaseAuthAdapter implements AuthPort {
 
   async signUp(email: string, password: string): Promise<AuthUser> {
     const cred = await createUserWithEmailAndPassword(this.auth(), email, password);
+    return toAuthUser(cred.user);
+  }
+
+  async signInWithGoogle(): Promise<AuthUser> {
+    const provider = new GoogleAuthProvider();
+    const cred = await signInWithPopup(this.auth(), provider);
     return toAuthUser(cred.user);
   }
 

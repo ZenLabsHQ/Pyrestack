@@ -7,6 +7,7 @@ import type {
   DocumentSnapshotCallback,
 } from '../ports/DatabaseProvider.port';
 import type { ID, Model, Optional } from '../models/models';
+import { convertTimestamps } from '../helpers/timestamp';
 
 export interface DatabaseOptions {
   provider: DatabaseProviderPort;
@@ -14,7 +15,8 @@ export interface DatabaseOptions {
 
 function toObj<T extends Model>(snap: DocumentSnapshot): T | null {
   if (!snap.exists) return null;
-  return { ...snap.data(), id: snap.id } as T;
+  const raw = { ...snap.data(), id: snap.id } as Record<string, unknown>;
+  return convertTimestamps(raw) as T;
 }
 
 /**
@@ -92,6 +94,10 @@ export abstract class BaseDatabase<T extends Model> {
   /** Hard-delete: permanently removes the Firestore document. */
   async hardDelete(id: ID): Promise<void> {
     await this.provider.deleteDoc(id);
+  }
+
+  async listAll(): Promise<T[]> {
+    return this.list();
   }
 
   async list(
