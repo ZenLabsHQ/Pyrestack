@@ -1,11 +1,9 @@
-// Pattern source: training-portal/packages/user/src/router/index.ts
 import { createRouter, createWebHistory, type NavigationGuardNext, type RouteLocationNormalized } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 
 /**
  * Auth guard — redirects to /signin if user is not authenticated.
  * Success condition: authUser is set in auth store.
- * Pattern source: training-portal/packages/user/src/router/index.ts (beforeEach)
  */
 async function useAuthGuard(
   to: RouteLocationNormalized,
@@ -30,7 +28,6 @@ async function useAuthGuard(
 /**
  * Profile guard — redirects to /onboarding if user profile is incomplete.
  * Success condition: user.displayName is set.
- * Pattern source: training-portal/packages/user/src/router/index.ts (beforeEach)
  */
 async function useProfileGuard(
   to: RouteLocationNormalized,

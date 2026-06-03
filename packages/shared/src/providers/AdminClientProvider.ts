@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/providers/admin-client-provider.ts
 import type * as adminFirestore from 'firebase-admin/firestore';
 import type {
   CurrentUserPort,

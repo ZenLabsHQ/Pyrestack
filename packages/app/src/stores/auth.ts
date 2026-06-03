@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/user/src/stores/auth.ts
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import type { AuthUser } from '@shared/ports/Auth.port';

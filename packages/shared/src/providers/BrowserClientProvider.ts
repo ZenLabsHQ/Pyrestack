@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/providers/browser-client-provider.ts
 import type { FirebaseApp } from 'firebase/app';
 import { getApps, initializeApp } from 'firebase/app';
 import {

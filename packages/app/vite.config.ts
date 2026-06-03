@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/user/vite.config.ts
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify';

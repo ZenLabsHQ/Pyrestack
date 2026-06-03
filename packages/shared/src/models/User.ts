@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/models/user.ts
 import type { Model } from './models';
 
 export interface User extends Model {

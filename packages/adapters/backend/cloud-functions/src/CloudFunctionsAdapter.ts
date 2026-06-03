@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/functions/src/index.ts
 import { onRequest, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import type {

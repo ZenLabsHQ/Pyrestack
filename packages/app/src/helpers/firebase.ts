@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/user/src/helpers/firebase.ts
 import { getApps, initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
 

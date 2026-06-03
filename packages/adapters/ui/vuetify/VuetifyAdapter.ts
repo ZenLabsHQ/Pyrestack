@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/user/src/plugins/vuetify.treeshaken.ts
 import type { UIFrameworkPort, UIPlugin, DesignTokens } from '@vue-firebase-express/shared';
 
 /**

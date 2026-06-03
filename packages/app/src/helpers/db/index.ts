@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/user/src/helpers/db/index.ts
 import type { DatabaseProviderPort } from '@shared/ports/DatabaseProvider.port';
 import { BrowserClientProvider } from '@shared/providers/BrowserClientProvider';
 import { firebaseApp } from '../firebase';

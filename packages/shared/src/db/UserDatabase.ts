@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/db/user-database.ts
 import type { User } from '../models/User';
 import { BaseDatabase } from './BaseDatabase';
 import type { DatabaseOptions } from './BaseDatabase';

@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/stores/cache.ts (exact pattern — do not alter logic)
 /// <reference types="pinia-plugin-persistedstate" />
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
@@ -102,7 +101,6 @@ export function defineArrayCacheStore<T>(
 
 /**
  * Key-partitioned cache store (e.g., per-user or per-entity caches).
- * Pattern source: training-portal/packages/shared/src/stores/cache.ts (defineObjectCacheStore)
  */
 export function defineObjectCacheStore<T>(
   name: string,

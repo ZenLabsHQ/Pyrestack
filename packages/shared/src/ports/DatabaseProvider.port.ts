@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/providers/client-provider.ts
 import type { ID } from '../models/models';
 
 export interface DocumentSnapshot {
@@ -37,7 +36,6 @@ export interface CurrentUserPort {
 
 /**
  * Fluent query builder. Adapters return concrete implementations from DatabaseProviderPort.query().
- * Pattern source: training-portal/packages/shared/src/providers/query-builders/query-builder.ts
  */
 export interface QueryBuilderPort {
   where(field: string, op: WhereOperator, value: unknown): QueryBuilderPort;
@@ -51,7 +49,6 @@ export interface QueryBuilderPort {
 /**
  * The main database port. Implement for any backend SDK.
  * Adapters: BrowserClientProvider (Firebase JS SDK), AdminClientProvider (firebase-admin).
- * Pattern source: training-portal/packages/shared/src/providers/client-provider.ts
  */
 export interface DatabaseProviderPort {
   setCollectionName(name: string): void;

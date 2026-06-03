@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/user/src/helpers/auth.ts
 import {
   createUserWithEmailAndPassword,
   getAuth,

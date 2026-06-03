@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/user/src/helpers/db/user.ts
 import type { Optional } from '@shared/models/models';
 import type { User } from '@shared/models/User';
 

@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/functions/src/index.ts
 import express, { type Express, type Request, type Response } from 'express';
 import cors from 'cors';
 import type {

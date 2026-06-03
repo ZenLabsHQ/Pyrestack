@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/user/src/main.ts
 // Bootstrap order: Firebase init → Pinia → Auth sync → Router → UIPlugin → mount
 import './helpers/firebase'; // Initialize Firebase (and emulators) before anything else
 

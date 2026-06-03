@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/functions/src/index.ts
 // All functions are registered via CloudFunctionsAdapter and exported via getExports().
 // This file compiles to CommonJS (see tsconfig: "module": "commonjs").
 

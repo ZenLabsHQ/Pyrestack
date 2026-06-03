@@ -32,7 +32,6 @@ export type ScheduledHandler = (event: ScheduledEvent) => Promise<void>;
 
 /**
  * Backend runtime port. Implement for Express, Cloud Functions, Bun, etc.
- * Pattern source: training-portal/packages/functions/src/index.ts (export shape)
  */
 export interface BackendPort {
   registerRoute(method: HttpMethod, path: string, handler: RouteHandler): void;

@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/db/database.ts
 import type {
   DatabaseProviderPort,
   DocumentSnapshot,
@@ -21,14 +20,11 @@ function toObj<T extends Model>(snap: DocumentSnapshot): T | null {
 /**
  * Abstract base for all entity database classes.
  * Constructor copies the provider so each DB instance owns its collection config.
- * Pattern source: training-portal/packages/shared/src/db/database.ts
  */
 export abstract class BaseDatabase<T extends Model> {
   protected provider: DatabaseProviderPort;
 
   constructor(options: DatabaseOptions) {
-    // copy() ensures each Database instance has its own collection name
-    // without mutating the original provider — mirrors training-portal exactly
     this.provider = options.provider.copy();
     this.provider.setCollectionName(this.collectionName());
   }

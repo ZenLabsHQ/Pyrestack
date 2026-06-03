@@ -1,4 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/hooks/loader.ts (exact pattern)
 import { reactive } from 'vue';
 
 export function useLoader() {

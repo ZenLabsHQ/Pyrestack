@@ -1,5 +1,3 @@
-// Pattern source: training-portal/packages/shared/src/models/models.ts
-
 export type ID = string;
 
 /** Partial update type — all fields optional and nullable. */
