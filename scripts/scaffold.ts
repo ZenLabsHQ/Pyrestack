@@ -1,6 +1,6 @@
-#!/usr/bin/env ts-node
+#!/usr/bin/env tsx
 // Scaffold CLI — switches the app's UI framework and backend adapter.
-// Run: npx ts-node scripts/scaffold.ts
+// Run: yarn scaffold
 
 import * as fs from 'fs';
 import * as path from 'path';

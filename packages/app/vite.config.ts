@@ -7,8 +7,6 @@ import { fileURLToPath, URL } from 'node:url';
 export default defineConfig({
   plugins: [
     vue({ template: { transformAssetUrls } }),
-    // Enables Vuetify component auto-import and tree-shaking.
-    // Remove this plugin and the vuetify imports in setupAdapters.ts when switching UI frameworks.
     vuetify({ autoImport: true }),
   ],
   resolve: {
