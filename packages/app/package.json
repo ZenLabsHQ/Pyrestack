@@ -1,0 +1,35 @@
+{
+  "name": "@vue-firebase-express/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:emulate": "VITE_AUTH_EMULATE=yes VITE_FIRESTORE_EMULATE=yes vite",
+    "dev:emulate:all": "VITE_AUTH_EMULATE=yes VITE_FIRESTORE_EMULATE=yes VITE_FUNCTIONS_EMULATE=yes vite",
+    "build": "run-p type-check \"build-only {@}\" --",
+    "build-only": "vite build",
+    "type-check": "vue-tsc --noEmit",
+    "lint": "eslint . --fix",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mdi/font": "^7.4.47",
+    "@vue-firebase-express/shared": "*",
+    "firebase": "^11.0.0",
+    "pinia": "^3.0.0",
+    "pinia-plugin-persistedstate": "^4.2.0",
+    "vue": "^3.5.0",
+    "vue-router": "^4.4.5",
+    "vuetify": "^4.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.0",
+    "@vue/tsconfig": "^0.7.0",
+    "npm-run-all2": "^7.0.0",
+    "typescript": "5.4.2",
+    "vite": "^6.0.0",
+    "vite-plugin-vuetify": "^2.1.3",
+    "vue-tsc": "^2.0.0"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@vue-firebase-express/adapter-bun",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "src/BunAdapter.ts",
+  "peerDependencies": {
+    "@vue-firebase-express/shared": "*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.0.0",
+    "typescript": "5.4.2"
+  }
+}

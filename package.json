@@ -1,0 +1,35 @@
+{
+  "name": "vue-firebase-express",
+  "version": "0.0.1",
+  "packageManager": "yarn@4.5.3",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "packages/app",
+    "packages/functions",
+    "packages/adapters/backend/express",
+    "packages/adapters/backend/cloud-functions",
+    "packages/adapters/backend/bun",
+    "packages/adapters/ui/vuetify",
+    "packages/adapters/ui/tailwind",
+    "packages/adapters/design-system",
+    "packages/adapters/auth",
+    "packages/adapters/storage"
+  ],
+  "scripts": {
+    "dev": "yarn workspace @vue-firebase-express/app dev",
+    "build": "yarn workspace @vue-firebase-express/app build",
+    "functions:build": "yarn workspace @vue-firebase-express/functions build",
+    "emulators:start": "yarn functions:build && firebase emulators:start --project demo-project",
+    "lint": "eslint packages/*/src packages/adapters/*/src --ext .ts,.vue"
+  },
+  "devDependencies": {
+    "@vue/eslint-config-prettier": "^10.0.0",
+    "@vue/eslint-config-typescript": "^14.0.0",
+    "eslint": "9.14.0",
+    "eslint-plugin-vue": "^10.0.0",
+    "prettier": "^3.3.3",
+    "typescript": "5.4.2",
+    "vue-eslint-parser": "^10.3.0"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@vue-firebase-express/adapter-firebase-storage",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "FirebaseStorageAdapter.ts",
+  "peerDependencies": {
+    "@vue-firebase-express/shared": "*",
+    "firebase": "^11.0.0"
+  },
+  "devDependencies": {
+    "typescript": "5.4.2"
+  }
+}
