@@ -240,6 +240,7 @@ async function scaffoldFrontend(scope: string) {
     },
     dependencies: {
       [`@${scope}/shared`]: '*',
+      '@sentry/vue': '^9.0.0',
       firebase: '^11.0.0',
       pinia: '^3.0.0',
       'pinia-plugin-persistedstate': '^4.2.0',
@@ -311,6 +312,11 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_EMULATE?: string;
   readonly VITE_FIRESTORE_EMULATE?: string;
   readonly VITE_FUNCTIONS_EMULATE?: string;
+  readonly VITE_SENTRY_DSN?: string;
+  readonly VITE_SENTRY_ENVIRONMENT?: string;
+  readonly VITE_SENTRY_TRACES_SAMPLE_RATE?: string;
+  readonly VITE_SENTRY_REPLAYS_SESSION_SAMPLE_RATE?: string;
+  readonly VITE_SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE?: string;
 }
 
 interface ImportMeta {
@@ -332,6 +338,13 @@ VITE_FIREBASE_APP_ID=1:000000000000:web:0000000000000000
 
 VITE_AUTH_EMULATE=yes
 VITE_FIRESTORE_EMULATE=yes
+
+# Sentry — leave VITE_SENTRY_DSN empty to disable (local dev, CI).
+# VITE_SENTRY_DSN=
+# VITE_SENTRY_ENVIRONMENT=production
+# VITE_SENTRY_TRACES_SAMPLE_RATE=0.1
+# VITE_SENTRY_REPLAYS_SESSION_SAMPLE_RATE=0.1
+# VITE_SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE=1
 `,
   );
 
@@ -538,6 +551,7 @@ import App from './App.vue';
 import router from './router';
 import { setupAdapters } from './bootstrap/setupAdapters';
 import { useAuthStore } from './stores/auth';
+import { initSentry } from './sentry';
 import type { AuthUser } from '@shared/ports/Auth.port';
 
 function toAuthUser(u: FirebaseUser): AuthUser {
@@ -551,6 +565,9 @@ function toAuthUser(u: FirebaseUser): AuthUser {
 
 async function bootstrap() {
   const app = createApp(App);
+
+  // No-op when VITE_SENTRY_DSN is empty (local dev, CI).
+  initSentry(app, router);
 
   app.use(createPinia().use(piniaPluginPersistedstate));
 
@@ -684,6 +701,13 @@ export async function updateUser(id: string, data: Optional<User>): Promise<void
     fs.mkdirSync(path.join(pkgDir, 'src/router'), { recursive: true });
     fs.copyFileSync(routerSrc, path.join(pkgDir, 'src/router/index.ts'));
     generated.push(path.join(pkgDir, 'src/router/index.ts'));
+  }
+
+  // src/sentry.ts — copy identical to packages/app (Sentry init helper)
+  const sentrySrc = path.join(PACKAGES, 'app/src/sentry.ts');
+  if (fs.existsSync(sentrySrc)) {
+    fs.copyFileSync(sentrySrc, path.join(pkgDir, 'src/sentry.ts'));
+    generated.push(path.join(pkgDir, 'src/sentry.ts'));
   }
 
   // src/views/
@@ -893,6 +917,7 @@ async function scaffoldBackend(scope: string) {
         logs: 'firebase functions:log',
       },
       dependencies: {
+        '@sentry/node': '^9.0.0',
         'firebase-admin': '^13.0.0',
         'firebase-functions': '^6.0.0',
       },
@@ -960,12 +985,18 @@ console.log('[${name}] build complete → lib/index.js');
       path.join(pkgDir, 'src/index.ts'),
       `import * as admin from 'firebase-admin';
 import { CloudFunctionsAdapter } from '@${scope}/adapter-cloud-functions';
+import { initSentry, captureError } from '../../shared/src/helpers/sentry';
+
+// No-op when SENTRY_DSN env var is absent (local dev, emulator).
+initSentry();
 
 if (!admin.apps.length) {
   admin.initializeApp();
 }
 
-const adapter = new CloudFunctionsAdapter();
+const adapter = new CloudFunctionsAdapter({
+  onError: (err, ctx) => captureError(err, ctx as Record<string, unknown>),
+});
 
 // ─── Register functions below ─────────────────────────────────────────────────
 
@@ -998,6 +1029,7 @@ export = adapter.getExports();
       ? {
           [`@${scope}/adapter-express`]: '*',
           [`@${scope}/shared`]: '*',
+          '@sentry/node': '^9.0.0',
           'firebase-admin': '^13.0.0',
           cors: '^2.8.5',
           express: '^4.18.0',
@@ -1005,6 +1037,7 @@ export = adapter.getExports();
       : {
           [`@${scope}/adapter-bun`]: '*',
           [`@${scope}/shared`]: '*',
+          '@sentry/node': '^9.0.0',
           'firebase-admin': '^13.0.0',
           'hono': '^4.0.0',
         };
@@ -1074,13 +1107,17 @@ console.log('[${name}] build complete → lib/index.js');
       `import * as admin from 'firebase-admin';
 import { ${adapterClass} } from '${adapterPkg}';
 import { initAdmin } from '../../shared/src/helpers/initAdmin';
-import { withAuth } from '../../shared/src/helpers/backend';
+import { initSentry, captureError } from '../../shared/src/helpers/sentry';
 
 // Reads SERVICE_ACCOUNT_JSON / SERVICE_ACCOUNT_PATH / GOOGLE_APPLICATION_CREDENTIALS / ADC
 initAdmin();
 
+// No-op when SENTRY_DSN env var is absent (local dev).
+initSentry();
+
 const adapter = new ${adapterClass}({
   verifyToken: (token) => admin.auth().verifyIdToken(token),
+  onError: (err, ctx) => captureError(err, ctx as Record<string, unknown>),
 });
 
 // ─── Register your routes and callables below ─────────────────────────────────
@@ -1160,22 +1197,38 @@ function buildBackendIndexTs(adapter: BackendAdapterChoice, scope: string, middl
   const topMap: Record<BackendAdapterChoice, string> = {
     'cloud-functions': `import * as admin from 'firebase-admin';
 import { CloudFunctionsAdapter } from '@${scope}/adapter-cloud-functions';
+import { initSentry, captureError } from '../../shared/src/helpers/sentry';
 
+initSentry();
 admin.initializeApp();
 
-const adapter = new CloudFunctionsAdapter();`,
+const adapter = new CloudFunctionsAdapter({
+  onError: (err, ctx) => captureError(err, ctx as Record<string, unknown>),
+});`,
     express: `import * as admin from 'firebase-admin';
 import { ExpressAdapter } from '@${scope}/adapter-express';
+import { initAdmin } from '../../shared/src/helpers/initAdmin';
+import { initSentry, captureError } from '../../shared/src/helpers/sentry';
 
-admin.initializeApp();
+initAdmin();
+initSentry();
 
-const adapter = new ExpressAdapter();`,
+const adapter = new ExpressAdapter({
+  verifyToken: (token) => admin.auth().verifyIdToken(token),
+  onError: (err, ctx) => captureError(err, ctx as Record<string, unknown>),
+});`,
     bun: `import * as admin from 'firebase-admin';
 import { BunAdapter } from '@${scope}/adapter-bun';
+import { initAdmin } from '../../shared/src/helpers/initAdmin';
+import { initSentry, captureError } from '../../shared/src/helpers/sentry';
 
-admin.initializeApp();
+initAdmin();
+initSentry();
 
-const adapter = new BunAdapter();`,
+const adapter = new BunAdapter({
+  verifyToken: (token) => admin.auth().verifyIdToken(token),
+  onError: (err, ctx) => captureError(err, ctx as Record<string, unknown>),
+});`,
   };
 
   const bottomMap: Record<BackendAdapterChoice, string> = {

@@ -11,15 +11,20 @@
   "scripts": {
     "build": "node build.mjs",
     "build:watch": "node build.mjs --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "deploy": "firebase deploy --only functions:default",
     "logs": "firebase functions:log"
   },
   "dependencies": {
+    "@sentry/node": "^9.0.0",
     "firebase-admin": "^13.0.0",
-    "firebase-functions": "^6.0.0"
+    "firebase-functions": "^6.0.0",
+    "zod": "^3.23.0"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
-    "typescript": "5.4.2"
+    "typescript": "5.4.2",
+    "vitest": "^3.0.0"
   }
 }

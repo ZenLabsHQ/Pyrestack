@@ -14,7 +14,7 @@ export async function withErrorHandling<T>(fn: () => Promise<T>): Promise<T | Ap
 }
 
 export function requireAuth(
-  context: CallableContext
+  context: CallableContext,
 ): asserts context is { auth: NonNullable<CallableContext['auth']> } & CallableContext {
   if (!context.auth) {
     throw new ApiError(ErrorCode.UNAUTHORIZED, 'Authentication required');
@@ -28,9 +28,16 @@ export function requireAdmin(context: CallableContext): void {
   }
 }
 
+export function requireRole(context: CallableContext, role: string): void {
+  requireAuth(context);
+  if (context.auth?.token?.role !== role) {
+    throw new ApiError(ErrorCode.FORBIDDEN, `Role "${role}" required`);
+  }
+}
+
 export async function withAuth<T>(
   context: CallableContext,
-  fn: (uid: string) => Promise<T>
+  fn: (uid: string) => Promise<T>,
 ): Promise<T | ApiErrorResponse> {
   return withErrorHandling(async () => {
     requireAuth(context);

@@ -1,4 +1,4 @@
-// Bootstrap order: Firebase init → Pinia → Auth sync → Router → UIPlugin → mount
+// Bootstrap order: Firebase init → Pinia → Auth sync → Router → Sentry → UIPlugin → mount
 import './helpers/firebase'; // Initialize Firebase (and emulators) before anything else
 
 import { createApp } from 'vue';
@@ -10,6 +10,7 @@ import App from './App.vue';
 import router from './router';
 import { setupAdapters } from './bootstrap/setupAdapters';
 import { useAuthStore } from './stores/auth';
+import { initSentry } from './sentry';
 import type { AuthUser } from '@shared/ports/Auth.port';
 
 function toAuthUser(u: FirebaseUser): AuthUser {
@@ -19,10 +20,14 @@ function toAuthUser(u: FirebaseUser): AuthUser {
 async function bootstrap() {
   const app = createApp(App);
 
-  // 1. Pinia (with persistence) — must be first so stores work in router guards
+  // 1. Sentry — patched in before any plugin so it catches setup errors too.
+  //    No-op when VITE_SENTRY_DSN is empty (local dev / CI).
+  initSentry(app, router);
+
+  // 2. Pinia (with persistence) — must be first so stores work in router guards
   app.use(createPinia().use(piniaPluginPersistedstate));
 
-  // 2. Resolve initial Firebase Auth state before router runs its first guard.
+  // 3. Resolve initial Firebase Auth state before router runs its first guard.
   //    Without this, the auth guard fires before Firebase knows who is logged in
   //    and redirects every user to /signin on a hard refresh.
   const auth = getAuth();
@@ -43,14 +48,14 @@ async function bootstrap() {
     else authStore.clear();
   });
 
-  // 3. Router — guards use the now-resolved auth store
+  // 4. Router — guards use the now-resolved auth store
   app.use(router);
 
-  // 4. UI Framework — chosen at build time via VITE_UI env var
+  // 5. UI Framework — chosen at build time via VITE_UI env var
   const { uiPlugin } = await setupAdapters();
   app.use(uiPlugin);
 
-  // 5. Mount
+  // 6. Mount
   app.mount('#app');
 }
 

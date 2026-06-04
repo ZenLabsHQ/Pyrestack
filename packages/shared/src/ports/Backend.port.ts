@@ -17,6 +17,7 @@ export type RouteHandler = (req: BackendRequest, res: BackendResponse) => Promis
 
 export interface CallableContext {
   auth?: { uid: string; token: Record<string, unknown> };
+  requestId?: string;
 }
 
 export interface ScheduledEvent {
@@ -25,7 +26,7 @@ export interface ScheduledEvent {
 
 export type CallableHandler<TData = unknown, TResult = unknown> = (
   data: TData,
-  context: CallableContext
+  context: CallableContext,
 ) => Promise<TResult>;
 
 export type ScheduledHandler = (event: ScheduledEvent) => Promise<void>;
@@ -37,7 +38,7 @@ export interface BackendPort {
   registerRoute(method: HttpMethod, path: string, handler: RouteHandler): void;
   registerCallable<TData = unknown, TResult = unknown>(
     name: string,
-    handler: CallableHandler<TData, TResult>
+    handler: CallableHandler<TData, TResult>,
   ): void;
   registerScheduled(name: string, schedule: string, handler: ScheduledHandler): void;
   start(port?: number): Promise<void>;

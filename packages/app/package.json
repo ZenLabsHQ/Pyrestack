@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",
+    "@sentry/vue": "^9.0.0",
     "@vue-firebase-express/shared": "*",
     "firebase": "^11.0.0",
     "pinia": "^3.0.0",
