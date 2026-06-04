@@ -65,7 +65,10 @@ export class CloudFunctionsAdapter implements BackendPort {
           ? { uid: request.auth.uid, token: request.auth.token as Record<string, unknown> }
           : undefined,
       };
-      return handler(request.data as TData, ctx);
+      const result = await handler(request.data as TData, ctx);
+      return JSON.parse(JSON.stringify(result, (_key, val) =>
+        val instanceof Date ? val.toISOString() : val
+      ));
     });
 
     this.exports_[name] = fn;

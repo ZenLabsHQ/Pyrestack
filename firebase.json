@@ -53,5 +53,6 @@
       "port": 4000
     },
     "singleProjectMode": true
-  }
+  },
+  "emulatorDataDir": ".emulator-data"
 }

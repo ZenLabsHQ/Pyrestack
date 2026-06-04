@@ -39,14 +39,21 @@ git clone <repo>
 cd vue-firebase-express
 yarn install
 
-# 2. Configure Firebase
+# 2. Set your Firebase project ID in .firebaserc
+#    Replace "your-project-id" with your real project ID (Firebase Console → Project Settings)
+#    Use the same ID for default, dev, and prod (or separate projects per environment)
+
+# 3. Configure the frontend env
 cp packages/app/.env.example packages/app/.env.local
-# Fill in your Firebase project credentials
+# Fill in VITE_FIREBASE_* values — find them in Firebase Console → Project Settings → Your apps
+# VITE_FIREBASE_PROJECT_ID must match the "default" value in .firebaserc
 
-# 3. Start local emulators (Auth, Firestore, Functions)
-firebase emulators:start --project demo-project
+# 4. Build the functions, then start local emulators
+yarn functions:build
+# --import/--export-on-exit persists Auth + Firestore data across restarts
+firebase emulators:start --import .emulator-data --export-on-exit .emulator-data
 
-# 4. Run the app (in a new terminal)
+# 5. Run the app (in a new terminal)
 yarn dev
 ```
 
@@ -61,7 +68,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `yarn functions:build` | Bundle Cloud Functions with esbuild |
 | `yarn test:shared` | Run Vitest tests in `packages/shared` |
 | `yarn scaffold` | Interactive generator — new packages, entities, switch adapters |
-| `firebase emulators:start --project demo-project` | Local Firebase emulators |
+| `firebase emulators:start --import .emulator-data --export-on-exit .emulator-data` | Local emulators with data persistence |
 
 ## Project structure
 
