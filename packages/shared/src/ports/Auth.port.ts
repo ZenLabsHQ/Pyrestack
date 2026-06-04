@@ -14,6 +14,8 @@ export interface AuthPort {
   signOut(): Promise<void>;
   signUp(email: string, password: string): Promise<AuthUser>;
   signInWithGoogle(): Promise<AuthUser>;
+  signInWithGitHub(): Promise<AuthUser>;
+  signInWithFacebook(): Promise<AuthUser>;
   onAuthStateChanged(callback: AuthStateCallback): AuthUnsubscribeFn;
   getCurrentUser(): AuthUser | null;
   getIdToken(forceRefresh?: boolean): Promise<string | null>;

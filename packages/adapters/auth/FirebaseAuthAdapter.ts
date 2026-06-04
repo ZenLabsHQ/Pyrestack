@@ -1,5 +1,7 @@
 import {
   createUserWithEmailAndPassword,
+  FacebookAuthProvider,
+  GithubAuthProvider,
   getAuth,
   getIdToken,
   getIdTokenResult,
@@ -8,8 +10,8 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
-  type FirebaseApp,
 } from 'firebase/auth';
+import type { FirebaseApp } from 'firebase/app';
 import type { AuthPort, AuthUser, AuthStateCallback, AuthUnsubscribeFn } from '@vue-firebase-express/shared';
 
 function toAuthUser(user: {
@@ -52,7 +54,18 @@ export class FirebaseAuthAdapter implements AuthPort {
   }
 
   async signInWithGoogle(): Promise<AuthUser> {
-    const provider = new GoogleAuthProvider();
+    const cred = await signInWithPopup(this.auth(), new GoogleAuthProvider());
+    return toAuthUser(cred.user);
+  }
+
+  async signInWithGitHub(): Promise<AuthUser> {
+    const cred = await signInWithPopup(this.auth(), new GithubAuthProvider());
+    return toAuthUser(cred.user);
+  }
+
+  async signInWithFacebook(): Promise<AuthUser> {
+    const provider = new FacebookAuthProvider();
+    provider.addScope('email');
     const cred = await signInWithPopup(this.auth(), provider);
     return toAuthUser(cred.user);
   }

@@ -39,15 +39,17 @@
               <span class="text-medium-emphasis text-body-2">or</span>
             </v-divider>
 
-            <v-btn
-              variant="outlined"
-              block
-              size="large"
-              :loading="loading"
-              @click="signInWithGoogleHandler"
-            >
-              Sign in with Google
-            </v-btn>
+            <div class="d-flex flex-column gap-2">
+              <v-btn variant="outlined" block size="large" :loading="loading" @click="signInWithGoogleHandler">
+                Sign in with Google
+              </v-btn>
+              <v-btn variant="outlined" block size="large" :loading="loading" @click="signInWithGitHubHandler">
+                Sign in with GitHub
+              </v-btn>
+              <v-btn variant="outlined" block size="large" :loading="loading" @click="signInWithFacebookHandler">
+                Sign in with Facebook
+              </v-btn>
+            </div>
           </v-card-text>
 
           <v-card-actions class="px-6 pb-6">
@@ -63,7 +65,16 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
+  GithubAuthProvider,
+  FacebookAuthProvider,
+  type AuthProvider,
+} from 'firebase/auth';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -73,18 +84,26 @@ const error = ref('');
 const loading = ref(false);
 const isRegister = ref(false);
 
-async function signInWithGoogleHandler() {
+async function oauthSignIn(provider: AuthProvider) {
   error.value = '';
   loading.value = true;
   try {
-    await signInWithPopup(getAuth(), new GoogleAuthProvider());
+    await signInWithPopup(getAuth(), provider);
     await router.push('/');
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Google sign-in failed';
+    error.value = e instanceof Error ? e.message : 'Sign-in failed';
   } finally {
     loading.value = false;
   }
 }
+
+const signInWithGoogleHandler = () => oauthSignIn(new GoogleAuthProvider());
+const signInWithGitHubHandler = () => oauthSignIn(new GithubAuthProvider());
+const signInWithFacebookHandler = () => {
+  const p = new FacebookAuthProvider();
+  p.addScope('email');
+  return oauthSignIn(p);
+};
 
 async function submit() {
   error.value = '';
