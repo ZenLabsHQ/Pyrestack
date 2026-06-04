@@ -194,7 +194,7 @@ function addHostingTarget(name: string, pkgPath: string) {
 
 // ─── Frontend package generator ───────────────────────────────────────────────
 
-const UI_OPTIONS = ['vuetify', 'tailwind', 'none'] as const;
+const UI_OPTIONS = ['vuetify', 'vuetify-tailwind', 'tailwind'] as const;
 type UIChoice = typeof UI_OPTIONS[number];
 
 async function scaffoldFrontend(scope: string) {
@@ -207,7 +207,13 @@ async function scaffoldFrontend(scope: string) {
     return;
   }
 
-  const ui = await choose('\nUI framework:', UI_OPTIONS);
+  const UI_LABELS = [
+    'vuetify          — Vuetify 4 (Material Design, built-in components)',
+    'vuetify-tailwind — Vuetify 4 + Tailwind CSS (utility classes alongside components)',
+    'tailwind         — Tailwind CSS only (self-bootstrapped, add shadcn-vue if needed)',
+  ] as const;
+  const uiLabelIdx = (await choose('\nUI framework:', UI_LABELS));
+  const ui = UI_OPTIONS[UI_LABELS.indexOf(uiLabelIdx)];
 
   console.log(`\n  Generating packages/${name}/...\n`);
 
@@ -215,14 +221,8 @@ async function scaffoldFrontend(scope: string) {
   const generated: string[] = [];
 
   // package.json
-  const vuetifyDeps =
-    ui === 'vuetify'
-      ? { vuetify: '^4.1.0', '@mdi/font': '^7.4.47' }
-      : {};
-  const vuetifyDevDeps =
-    ui === 'vuetify'
-      ? { 'vite-plugin-vuetify': '^2.1.3' }
-      : {};
+  const hasVuetify = ui === 'vuetify' || ui === 'vuetify-tailwind';
+  const hasTailwind = ui === 'vuetify-tailwind' || ui === 'tailwind';
 
   writeJson(path.join(pkgDir, 'package.json'), {
     name: fullName,
@@ -245,7 +245,7 @@ async function scaffoldFrontend(scope: string) {
       'pinia-plugin-persistedstate': '^4.2.0',
       vue: '^3.5.0',
       'vue-router': '^4.4.5',
-      ...vuetifyDeps,
+      ...(hasVuetify ? { vuetify: '^4.1.0', '@mdi/font': '^7.4.47' } : {}),
     },
     devDependencies: {
       '@vitejs/plugin-vue': '^5.2.0',
@@ -254,7 +254,8 @@ async function scaffoldFrontend(scope: string) {
       typescript: '5.4.2',
       vite: '^6.0.0',
       'vue-tsc': '^2.0.0',
-      ...vuetifyDevDeps,
+      ...(hasVuetify ? { 'vite-plugin-vuetify': '^2.1.3' } : {}),
+      ...(hasTailwind ? { tailwindcss: '^4.0.0', '@tailwindcss/vite': '^4.0.0' } : {}),
     },
   });
   generated.push(path.join(pkgDir, 'package.json'));
@@ -335,10 +336,9 @@ VITE_FIRESTORE_EMULATE=yes
   );
 
   // vite.config.ts
+  let viteConfigContent: string;
   if (ui === 'vuetify') {
-    write(
-      path.join(pkgDir, 'vite.config.ts'),
-      `import { defineConfig } from 'vite';
+    viteConfigContent = `import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify';
 import { fileURLToPath, URL } from 'node:url';
@@ -353,17 +353,16 @@ export default defineConfig({
   },
   server: { port: 3000 },
 });
-`,
-    );
-  } else {
-    write(
-      path.join(pkgDir, 'vite.config.ts'),
-      `import { defineConfig } from 'vite';
+`;
+  } else if (ui === 'vuetify-tailwind') {
+    viteConfigContent = `import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify';
+import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [tailwindcss(), vue({ template: { transformAssetUrls } }), vuetify({ autoImport: true })],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -372,26 +371,30 @@ export default defineConfig({
   },
   server: { port: 3000 },
 });
-`,
-    );
+`;
+  } else {
+    viteConfigContent = `import { defineConfig } from 'vite';
+import vue from '@vitejs/plugin-vue';
+import tailwindcss from '@tailwindcss/vite';
+import { fileURLToPath, URL } from 'node:url';
+
+export default defineConfig({
+  plugins: [tailwindcss(), vue()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
+    },
+  },
+  server: { port: 3000 },
+});
+`;
   }
+  write(path.join(pkgDir, 'vite.config.ts'), viteConfigContent);
   generated.push(path.join(pkgDir, 'vite.config.ts'));
 
-  // src/bootstrap/setupAdapters.ts
-  const setupAdaptersContent =
-    ui === 'vuetify'
-      ? `import { createVuetify } from 'vuetify';
-import 'vuetify/styles';
-import '@mdi/font/css/materialdesignicons.css';
-import type { UIPlugin } from '@shared/ports/UIFramework.port';
-import type { DesignTokens } from '@shared/ports/DesignSystem.port';
-
-export interface AdapterConfig {
-  uiPlugin: UIPlugin;
-  tokens: DesignTokens;
-}
-
-const defaultTokens: DesignTokens = {
+  // shared setupAdapters token block (reused across vuetify variants)
+  const defaultTokensBlock = `const defaultTokens: DesignTokens = {
   colors: {
     primary: '#1976D2',
     primaryVariant: '#1565C0',
@@ -415,7 +418,23 @@ const defaultTokens: DesignTokens = {
     largeBorderRadius: '16px',
   },
   spacing: { unit: '8px' },
-};
+};`;
+
+  // src/bootstrap/setupAdapters.ts
+  let setupAdaptersContent: string;
+  if (ui === 'vuetify' || ui === 'vuetify-tailwind') {
+    setupAdaptersContent = `import { createVuetify } from 'vuetify';
+import 'vuetify/styles';
+import '@mdi/font/css/materialdesignicons.css';
+import type { UIPlugin } from '@shared/ports/UIFramework.port';
+import type { DesignTokens } from '@shared/ports/DesignSystem.port';
+
+export interface AdapterConfig {
+  uiPlugin: UIPlugin;
+  tokens: DesignTokens;
+}
+
+${defaultTokensBlock}
 
 export async function setupAdapters(): Promise<AdapterConfig> {
   const vuetify = createVuetify({
@@ -439,8 +458,9 @@ export async function setupAdapters(): Promise<AdapterConfig> {
   });
   return { uiPlugin: vuetify as unknown as UIPlugin, tokens: defaultTokens };
 }
-`
-      : `import type { UIPlugin } from '@shared/ports/UIFramework.port';
+`;
+  } else {
+    setupAdaptersContent = `import type { UIPlugin } from '@shared/ports/UIFramework.port';
 import type { DesignTokens } from '@shared/ports/DesignSystem.port';
 
 export interface AdapterConfig {
@@ -448,31 +468,7 @@ export interface AdapterConfig {
   tokens: DesignTokens;
 }
 
-const defaultTokens: DesignTokens = {
-  colors: {
-    primary: '#1976D2',
-    primaryVariant: '#1565C0',
-    secondary: '#26C6DA',
-    secondaryVariant: '#00ACC1',
-    background: '#FAFAFA',
-    surface: '#FFFFFF',
-    error: '#B00020',
-    success: '#388E3C',
-    warning: '#F57C00',
-    onPrimary: '#FFFFFF',
-    onSecondary: '#000000',
-    onBackground: '#000000',
-    onSurface: '#000000',
-    onError: '#FFFFFF',
-  },
-  typography: { fontFamily: "'Inter', sans-serif", baseFontSize: '16px' },
-  shape: {
-    smallBorderRadius: '4px',
-    mediumBorderRadius: '8px',
-    largeBorderRadius: '16px',
-  },
-  spacing: { unit: '8px' },
-};
+${defaultTokensBlock}
 
 const noopPlugin: UIPlugin = { install: () => {} };
 
@@ -480,12 +476,36 @@ export async function setupAdapters(): Promise<AdapterConfig> {
   return { uiPlugin: noopPlugin, tokens: defaultTokens };
 }
 `;
+  }
   write(path.join(pkgDir, 'src/bootstrap/setupAdapters.ts'), setupAdaptersContent);
   generated.push(path.join(pkgDir, 'src/bootstrap/setupAdapters.ts'));
 
+  // src/assets/tailwind.css  (vuetify-tailwind: layered; tailwind: standard)
+  if (ui === 'vuetify-tailwind') {
+    write(
+      path.join(pkgDir, 'src/assets/tailwind.css'),
+      `/* CSS layer order: Tailwind base → Vuetify → Tailwind utilities.
+   Vuetify overrides the Tailwind reset; Tailwind utilities win over Vuetify components. */
+@layer tailwind-base, vuetify, tailwind-utilities;
+
+@import "tailwindcss/theme" layer(tailwind-base);
+@import "tailwindcss/preflight" layer(tailwind-base);
+@import "tailwindcss/utilities" layer(tailwind-utilities);
+`,
+    );
+    generated.push(path.join(pkgDir, 'src/assets/tailwind.css'));
+  } else if (ui === 'tailwind') {
+    write(
+      path.join(pkgDir, 'src/assets/tailwind.css'),
+      `@import "tailwindcss";
+`,
+    );
+    generated.push(path.join(pkgDir, 'src/assets/tailwind.css'));
+  }
+
   // src/App.vue
   const appVueContent =
-    ui === 'vuetify'
+    ui === 'vuetify' || ui === 'vuetify-tailwind'
       ? `<template>
   <v-app>
     <router-view />
@@ -502,9 +522,12 @@ export async function setupAdapters(): Promise<AdapterConfig> {
   generated.push(path.join(pkgDir, 'src/App.vue'));
 
   // src/main.ts
+  const cssImportLine = ui === 'vuetify-tailwind' || ui === 'tailwind'
+    ? `import './assets/tailwind.css';\n`
+    : '';
   write(
     path.join(pkgDir, 'src/main.ts'),
-    `import './helpers/firebase';
+    `${cssImportLine}import './helpers/firebase';
 
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
@@ -666,8 +689,8 @@ export async function updateUser(id: string, data: Optional<User>): Promise<void
   // src/views/
   const viewsDest = path.join(pkgDir, 'src/views');
   fs.mkdirSync(viewsDest, { recursive: true });
-  if (ui === 'vuetify') {
-    // Copy Vuetify-specific views from the reference app
+  if (ui === 'vuetify' || ui === 'vuetify-tailwind') {
+    // Copy Vuetify views from the reference app
     const viewsSrc = path.join(PACKAGES, 'app/src/views');
     if (fs.existsSync(viewsSrc)) {
       for (const file of fs.readdirSync(viewsSrc)) {
@@ -676,18 +699,21 @@ export async function updateUser(id: string, data: Optional<User>): Promise<void
       }
     }
   } else {
-    // Generate minimal plain Vue views (tailwind or none)
+    // tailwind — minimal Tailwind views (self-bootstrapped; add shadcn-vue components as needed)
     write(
       path.join(viewsDest, 'SignInView.vue'),
       `<template>
-  <div class="min-h-screen flex items-center justify-center">
-    <div class="w-full max-w-sm p-8">
+  <div class="min-h-screen flex items-center justify-center bg-gray-50">
+    <div class="w-full max-w-sm bg-white rounded-xl shadow p-8">
       <h1 class="text-2xl font-semibold mb-6">Sign In</h1>
-      <form @submit.prevent="submit">
-        <input v-model="email" type="email" placeholder="Email" required class="block w-full mb-3 px-3 py-2 border rounded" />
-        <input v-model="password" type="password" placeholder="Password" required class="block w-full mb-3 px-3 py-2 border rounded" />
-        <p v-if="error" class="text-red-600 mb-3 text-sm">{{ error }}</p>
-        <button type="submit" :disabled="loading" class="w-full py-2 px-4 bg-blue-600 text-white rounded">
+      <form @submit.prevent="submit" class="space-y-4">
+        <input v-model="email" type="email" placeholder="Email" required
+          class="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <input v-model="password" type="password" placeholder="Password" required
+          class="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <p v-if="error" class="text-red-600 text-sm">{{ error }}</p>
+        <button type="submit" :disabled="loading"
+          class="w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium disabled:opacity-50">
           {{ loading ? 'Signing in…' : 'Sign In' }}
         </button>
       </form>
@@ -723,11 +749,14 @@ async function submit() {
     write(
       path.join(viewsDest, 'OnboardingView.vue'),
       `<template>
-  <div class="min-h-screen flex items-center justify-center">
+  <div class="min-h-screen flex items-center justify-center bg-gray-50">
     <div class="text-center">
       <h1 class="text-3xl font-semibold mb-4">Welcome!</h1>
-      <p class="text-gray-600 mb-6">Let's get you set up.</p>
-      <button @click="complete" class="px-6 py-2 bg-blue-600 text-white rounded">Continue</button>
+      <p class="text-gray-500 mb-8">Let's get you set up.</p>
+      <button @click="complete"
+        class="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">
+        Continue
+      </button>
     </div>
   </div>
 </template>
@@ -745,9 +774,9 @@ async function complete() {
     write(
       path.join(viewsDest, 'DashboardView.vue'),
       `<template>
-  <div class="p-8">
+  <div class="p-8 max-w-4xl mx-auto">
     <h1 class="text-2xl font-semibold mb-4">Dashboard</h1>
-    <p class="text-gray-600">Your content goes here.</p>
+    <p class="text-gray-500">Your content goes here.</p>
   </div>
 </template>
 `,
@@ -757,11 +786,14 @@ async function complete() {
     write(
       path.join(viewsDest, 'NotFoundView.vue'),
       `<template>
-  <div class="min-h-screen flex items-center justify-center">
+  <div class="min-h-screen flex items-center justify-center bg-gray-50">
     <div class="text-center">
-      <h1 class="text-6xl font-bold text-gray-300 mb-4">404</h1>
-      <p class="text-xl text-gray-600 mb-6">Page Not Found</p>
-      <button @click="router.push('/')" class="px-6 py-2 bg-blue-600 text-white rounded">Go Home</button>
+      <h1 class="text-8xl font-bold text-gray-200 mb-4">404</h1>
+      <p class="text-xl text-gray-500 mb-8">Page Not Found</p>
+      <button @click="router.push('/')"
+        class="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">
+        Go Home
+      </button>
     </div>
   </div>
 </template>
@@ -785,9 +817,9 @@ const router = useRouter();
   console.log('  Formatting generated files...');
   format(generated);
 
-  console.log(`\n  ✅  Generated packages/${name}/`);
+  console.log(`\n  ✅  Generated packages/${name}/  [${ui}]`);
   console.log('\n  Files:');
-  [
+  const fileList = [
     `packages/${name}/package.json`,
     `packages/${name}/vite.config.ts`,
     `packages/${name}/src/main.ts`,
@@ -797,12 +829,22 @@ const router = useRouter();
     `packages/${name}/src/views/  (SignIn, Onboarding, Dashboard)`,
     `packages/${name}/src/stores/auth.ts`,
     `packages/${name}/src/helpers/  (firebase, db)`,
-  ].forEach((f) => console.log(`    ${f}`));
+  ];
+  if (ui === 'vuetify-tailwind' || ui === 'tailwind') {
+    fileList.splice(2, 0, `packages/${name}/src/assets/tailwind.css`);
+  }
+  fileList.forEach((f) => console.log(`    ${f}`));
 
   console.log('\n  Updated:');
   console.log('    package.json          → workspaces, dev:' + name + ', build:' + name);
   console.log('    tsconfig.json         → references');
   console.log('    firebase.json         → hosting target "' + name + '"');
+
+  if (ui === 'tailwind') {
+    console.log('\n  Tailwind tip:');
+    console.log('    Install shadcn-vue for pre-built components:');
+    console.log('    https://www.shadcn-vue.com/docs/installation/vite');
+  }
 
   console.log('\n  Next steps:');
   console.log('    yarn install');
@@ -1094,22 +1136,15 @@ void adapter.start(parseInt(process.env.PORT ?? '8080'));
   console.log();
 }
 
-// ─── Switch adapter ───────────────────────────────────────────────────────────
+// ─── Switch adapter (backend only) ────────────────────────────────────────────
 
 type BackendAdapterChoice = 'cloud-functions' | 'express' | 'bun';
-type FrontendUIChoice = 'vuetify' | 'tailwind' | 'none';
 
 function detectBackendAdapter(indexContent: string): BackendAdapterChoice | null {
   if (indexContent.includes('CloudFunctionsAdapter')) return 'cloud-functions';
   if (indexContent.includes('ExpressAdapter')) return 'express';
   if (indexContent.includes('BunAdapter')) return 'bun';
   return null;
-}
-
-function detectFrontendUI(setupAdaptersContent: string): FrontendUIChoice {
-  if (setupAdaptersContent.includes('createVuetify')) return 'vuetify';
-  if (setupAdaptersContent.includes('tailwind')) return 'tailwind';
-  return 'none';
 }
 
 function extractMiddleSection(indexContent: string): string {
@@ -1371,276 +1406,8 @@ async function scaffoldSwitchBackend(scope: string) {
   console.log();
 }
 
-async function scaffoldSwitchFrontend(scope: string) {
-  // Scan for frontend packages: has vite.config.ts but NOT build.mjs
-  const entries = fs.readdirSync(PACKAGES, { withFileTypes: true });
-  const frontendPkgs: string[] = [];
-  for (const e of entries) {
-    if (!e.isDirectory()) continue;
-    const hasViteConfig = fs.existsSync(path.join(PACKAGES, e.name, 'vite.config.ts'));
-    const hasBuildMjs = fs.existsSync(path.join(PACKAGES, e.name, 'build.mjs'));
-    if (hasViteConfig && !hasBuildMjs) {
-      frontendPkgs.push(e.name);
-    }
-  }
-
-  if (frontendPkgs.length === 0) {
-    console.log('\n  No frontend packages found.\n');
-    return;
-  }
-
-  const pkgName = await choose('\nSelect frontend package to switch:', frontendPkgs as readonly string[] as readonly `${string}`[]);
-
-  const pkgDir = path.join(PACKAGES, pkgName);
-  const setupAdaptersPath = path.join(pkgDir, 'src/bootstrap/setupAdapters.ts');
-
-  if (!fs.existsSync(setupAdaptersPath)) {
-    console.log(`\n  Could not find src/bootstrap/setupAdapters.ts in packages/${pkgName}.\n`);
-    return;
-  }
-
-  const setupContent = fs.readFileSync(setupAdaptersPath, 'utf-8');
-  const currentUI = detectFrontendUI(setupContent);
-
-  console.log(`\n  Current UI: ${currentUI}`);
-
-  const FE_UI_OPTIONS = ['vuetify', 'tailwind', 'none'] as const;
-  const targetUI = await choose('\nSwitch to:', FE_UI_OPTIONS);
-
-  if (targetUI === currentUI) {
-    console.log(`\n  Already using ${targetUI}. Nothing to do.\n`);
-    return;
-  }
-
-  console.log(`\n  Switching ${pkgName} from ${currentUI} → ${targetUI}...\n`);
-
-  const changed: string[] = [];
-
-  // 1. Rewrite src/bootstrap/setupAdapters.ts
-  const newSetupContent =
-    targetUI === 'vuetify'
-      ? `import { createVuetify } from 'vuetify';
-import 'vuetify/styles';
-import '@mdi/font/css/materialdesignicons.css';
-import type { UIPlugin } from '@shared/ports/UIFramework.port';
-import type { DesignTokens } from '@shared/ports/DesignSystem.port';
-
-export interface AdapterConfig {
-  uiPlugin: UIPlugin;
-  tokens: DesignTokens;
-}
-
-const defaultTokens: DesignTokens = {
-  colors: {
-    primary: '#1976D2',
-    primaryVariant: '#1565C0',
-    secondary: '#26C6DA',
-    secondaryVariant: '#00ACC1',
-    background: '#FAFAFA',
-    surface: '#FFFFFF',
-    error: '#B00020',
-    success: '#388E3C',
-    warning: '#F57C00',
-    onPrimary: '#FFFFFF',
-    onSecondary: '#000000',
-    onBackground: '#000000',
-    onSurface: '#000000',
-    onError: '#FFFFFF',
-  },
-  typography: { fontFamily: "'Inter', sans-serif", baseFontSize: '16px' },
-  shape: {
-    smallBorderRadius: '4px',
-    mediumBorderRadius: '8px',
-    largeBorderRadius: '16px',
-  },
-  spacing: { unit: '8px' },
-};
-
-export async function setupAdapters(): Promise<AdapterConfig> {
-  const vuetify = createVuetify({
-    theme: {
-      defaultTheme: 'light',
-      themes: {
-        light: {
-          colors: {
-            primary: defaultTokens.colors.primary,
-            secondary: defaultTokens.colors.secondary,
-            background: defaultTokens.colors.background,
-            surface: defaultTokens.colors.surface,
-            error: defaultTokens.colors.error,
-            success: defaultTokens.colors.success,
-            warning: defaultTokens.colors.warning,
-          },
-        },
-      },
-    },
-    icons: { defaultSet: 'mdi' },
-  });
-  return { uiPlugin: vuetify as unknown as UIPlugin, tokens: defaultTokens };
-}
-`
-      : `import type { UIPlugin } from '@shared/ports/UIFramework.port';
-import type { DesignTokens } from '@shared/ports/DesignSystem.port';
-
-export interface AdapterConfig {
-  uiPlugin: UIPlugin;
-  tokens: DesignTokens;
-}
-
-const defaultTokens: DesignTokens = {
-  colors: {
-    primary: '#1976D2',
-    primaryVariant: '#1565C0',
-    secondary: '#26C6DA',
-    secondaryVariant: '#00ACC1',
-    background: '#FAFAFA',
-    surface: '#FFFFFF',
-    error: '#B00020',
-    success: '#388E3C',
-    warning: '#F57C00',
-    onPrimary: '#FFFFFF',
-    onSecondary: '#000000',
-    onBackground: '#000000',
-    onSurface: '#000000',
-    onError: '#FFFFFF',
-  },
-  typography: { fontFamily: "'Inter', sans-serif", baseFontSize: '16px' },
-  shape: {
-    smallBorderRadius: '4px',
-    mediumBorderRadius: '8px',
-    largeBorderRadius: '16px',
-  },
-  spacing: { unit: '8px' },
-};
-
-const noopPlugin: UIPlugin = { install: () => {} };
-
-export async function setupAdapters(): Promise<AdapterConfig> {
-  return { uiPlugin: noopPlugin, tokens: defaultTokens };
-}
-`;
-  write(setupAdaptersPath, newSetupContent);
-  changed.push(setupAdaptersPath);
-
-  // 2. Rewrite src/App.vue
-  const appVuePath = path.join(pkgDir, 'src/App.vue');
-  if (fs.existsSync(appVuePath)) {
-    const newAppVue =
-      targetUI === 'vuetify'
-        ? `<template>\n  <v-app>\n    <router-view />\n  </v-app>\n</template>\n`
-        : `<template>\n  <div id="app">\n    <router-view />\n  </div>\n</template>\n`;
-    write(appVuePath, newAppVue);
-    changed.push(appVuePath);
-  }
-
-  // 3. Update package.json
-  const pkgJsonPath = path.join(pkgDir, 'package.json');
-  const pkgJson = readJson<Record<string, unknown>>(pkgJsonPath);
-  const deps = (pkgJson.dependencies ?? {}) as Record<string, string>;
-  const devDeps = (pkgJson.devDependencies ?? {}) as Record<string, string>;
-
-  // Remove old UI deps
-  if (currentUI === 'vuetify') {
-    delete deps['vuetify'];
-    delete deps['@mdi/font'];
-    delete devDeps['vite-plugin-vuetify'];
-  } else if (currentUI === 'tailwind') {
-    delete deps['tailwindcss'];
-    delete devDeps['tailwindcss'];
-    delete devDeps['@tailwindcss/vite'];
-  }
-
-  // Add new UI deps
-  if (targetUI === 'vuetify') {
-    deps['vuetify'] = '^4.1.0';
-    deps['@mdi/font'] = '^7.4.47';
-    devDeps['vite-plugin-vuetify'] = '^2.1.3';
-  } else if (targetUI === 'tailwind') {
-    devDeps['tailwindcss'] = '^4.0.0';
-    devDeps['@tailwindcss/vite'] = '^4.0.0';
-  }
-
-  writeJson(pkgJsonPath, { ...pkgJson, dependencies: deps, devDependencies: devDeps });
-  changed.push(pkgJsonPath);
-
-  // 4. Update vite.config.ts
-  const viteConfigPath = path.join(pkgDir, 'vite.config.ts');
-  if (fs.existsSync(viteConfigPath)) {
-    let newViteConfig: string;
-    if (targetUI === 'vuetify') {
-      newViteConfig = `import { defineConfig } from 'vite';
-import vue from '@vitejs/plugin-vue';
-import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify';
-import { fileURLToPath, URL } from 'node:url';
-
-export default defineConfig({
-  plugins: [vue({ template: { transformAssetUrls } }), vuetify({ autoImport: true })],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-      '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
-    },
-  },
-  server: { port: 3000 },
-});
-`;
-    } else if (targetUI === 'tailwind') {
-      newViteConfig = `import { defineConfig } from 'vite';
-import vue from '@vitejs/plugin-vue';
-import tailwindcss from '@tailwindcss/vite';
-import { fileURLToPath, URL } from 'node:url';
-
-export default defineConfig({
-  plugins: [vue(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-      '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
-    },
-  },
-  server: { port: 3000 },
-});
-`;
-    } else {
-      newViteConfig = `import { defineConfig } from 'vite';
-import vue from '@vitejs/plugin-vue';
-import { fileURLToPath, URL } from 'node:url';
-
-export default defineConfig({
-  plugins: [vue()],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-      '@shared': fileURLToPath(new URL('../shared/src', import.meta.url)),
-    },
-  },
-  server: { port: 3000 },
-});
-`;
-    }
-    write(viteConfigPath, newViteConfig);
-    changed.push(viteConfigPath);
-  }
-
-  format(changed);
-
-  console.log(`\n  ✅  Switched ${pkgName} → ${targetUI}`);
-  console.log('\n  Modified files:');
-  changed.forEach((f) => console.log(`    ${path.relative(ROOT, f)}`));
-  console.log('\n  Next steps:');
-  console.log('    yarn install');
-  console.log(`    yarn dev:${pkgName}\n`);
-}
-
 async function scaffoldSwitch(scope: string) {
-  const SWITCH_TARGETS = ['Backend package  — change runtime adapter', 'Frontend package  — change UI library'] as const;
-  const target = await choose('\nWhat do you want to switch?', SWITCH_TARGETS);
-
-  if (target === SWITCH_TARGETS[0]) {
-    await scaffoldSwitchBackend(scope);
-  } else {
-    await scaffoldSwitchFrontend(scope);
-  }
+  await scaffoldSwitchBackend(scope);
 }
 
 // ─── Entity generator ─────────────────────────────────────────────────────────
@@ -1798,10 +1565,10 @@ async function main() {
   console.log('\n🔧  vue-firebase-express scaffold\n');
 
   const ACTIONS = [
-    'Frontend package  — new Vue app (admin, coach, dashboard...)',
+    'Frontend package  — new Vue app (vuetify / vuetify+tailwind / tailwind)',
     'Backend package   — new API codebase (cloud-functions, express, bun)',
     'Entity            — new Firestore collection (model + database class)',
-    'Switch adapter    — change backend runtime or frontend UI library',
+    'Switch adapter    — change backend runtime (cloud-functions, express, bun)',
   ] as const;
 
   const action = await choose('What do you want to scaffold?', ACTIONS);
