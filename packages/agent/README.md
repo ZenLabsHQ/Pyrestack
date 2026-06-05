@@ -1,0 +1,305 @@
+# @vue-firebase-express/agent
+
+Mastra-powered AI agent workspace. Provides a pluggable assistant agent, a multi-step research workflow, and optional RAG (Retrieval-Augmented Generation) via your existing `VectorDatabase`.
+
+---
+
+## Architecture
+
+```
+src/
+  mastra.ts              ← Mastra instance factory (createMastraInstance / createMastraFromEnv)
+  agents/
+    assistant.agent.ts   ← General-purpose assistant with optional RAG and memory
+  tools/
+    datetime.tool.ts     ← getCurrentDateTimeTool (always available)
+    knowledge.tool.ts    ← createKnowledgeSearchTool(searcher) — optional RAG tool
+  workflows/
+    research.workflow.ts ← createResearchWorkflow(searcher?) — 3-step AI pipeline
+```
+
+---
+
+## Installation
+
+Packages are installed via yarn workspace — no version pinning needed in your code.
+
+```bash
+yarn workspace @vue-firebase-express/agent add @mastra/core @mastra/memory @mastra/upstash ai zod
+
+# Add at least one AI provider:
+yarn workspace @vue-firebase-express/agent add -D @ai-sdk/anthropic
+yarn workspace @vue-firebase-express/agent add -D @ai-sdk/openai
+yarn workspace @vue-firebase-express/agent add -D @ai-sdk/google
+```
+
+---
+
+## Environment Variables
+
+### Required
+
+| Variable | Description |
+|---|---|
+| `AI_PROVIDER` | Which provider to use: `anthropic`, `openai`, or `gemini` |
+
+### Provider API Keys (only the selected provider's key is needed)
+
+| Variable | Provider |
+|---|---|
+| `ANTHROPIC_API_KEY` | Anthropic (Claude) |
+| `OPENAI_API_KEY` | OpenAI (GPT-4o) |
+| `GEMINI_API_KEY` | Google (Gemini) |
+
+### Optional — Model Overrides
+
+| Variable | Default | Description |
+|---|---|---|
+| `AI_MODEL` | Provider default | Override the assistant model (e.g. `claude-opus-4-7`) |
+| `AI_CLASSIFIER_PROVIDER` | Same as `AI_PROVIDER` | Use a cheaper provider for classification steps |
+| `AI_CLASSIFIER_MODEL` | Provider default | Override the classifier model (e.g. `gpt-4o-mini`) |
+
+### Optional — Persistent Memory
+
+Without these, conversation memory is in-process only (lost on restart).
+
+| Variable | Description |
+|---|---|
+| `UPSTASH_REDIS_REST_URL` | Upstash Redis URL |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis token |
+
+### Example `.env`
+
+```env
+# Required: select your provider
+AI_PROVIDER=anthropic
+ANTHROPIC_API_KEY=sk-ant-...
+
+# Optional: use OpenAI for cheaper classification
+AI_CLASSIFIER_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+AI_CLASSIFIER_MODEL=gpt-4o-mini
+
+# Optional: persistent memory
+UPSTASH_REDIS_REST_URL=https://...upstash.io
+UPSTASH_REDIS_REST_TOKEN=...
+```
+
+---
+
+## Basic Usage
+
+### 1. Simple chat with memory
+
+```typescript
+import { createMastraFromEnv } from '@vue-firebase-express/agent';
+
+const mastra = await createMastraFromEnv();
+const agent = mastra.getAgent('assistant');
+
+// Each user gets their own memory thread
+const result = await agent.generate('What time is it in Jakarta?', {
+  memory: { thread: userId },
+});
+console.log(result.text);
+```
+
+### 2. Research workflow (classify → context → answer)
+
+```typescript
+const run = mastra.getWorkflow('researchWorkflow').createRun();
+await run.start({
+  inputData: {
+    query: 'What is your refund policy?',
+    threadId: userId,
+  },
+});
+const output = run.result; // { answer, sources, intent }
+```
+
+### 3. Programmatic provider config (no env vars needed)
+
+```typescript
+import { createMastraFromEnv } from '@vue-firebase-express/agent';
+
+const mastra = await createMastraFromEnv({
+  provider: 'anthropic',
+  model: 'claude-opus-4-7',           // premium model for assistant
+  classifierProvider: 'openai',
+  classifierModel: 'gpt-4o-mini',     // cheap model for classification
+  overrides: {
+    assistantInstructions: 'Always respond in Bahasa Indonesia.',
+  },
+});
+```
+
+### 4. Full manual config (maximum control)
+
+```typescript
+import { createMastraInstance } from '@vue-firebase-express/agent';
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { createOpenAI } from '@ai-sdk/openai';
+
+const mastra = createMastraInstance({
+  model: createAnthropic({ apiKey: '...' })('claude-sonnet-4-6'),
+  classifierModel: createOpenAI({ apiKey: '...' })('gpt-4o-mini'),
+  upstash: { url: process.env.UPSTASH_REDIS_REST_URL!, token: process.env.UPSTASH_REDIS_REST_TOKEN! },
+  assistantInstructions: 'You are a support agent for Acme Corp.',
+});
+```
+
+---
+
+## RAG Integration
+
+Connect your existing `VectorDatabase` to enable semantic search in both the assistant and the research workflow.
+
+```typescript
+import { createMastraFromEnv, type KnowledgeSearcher } from '@vue-firebase-express/agent';
+import { AdminClientProvider } from '../../shared/src/providers/AdminClientProvider';
+import { AdminVectorProvider } from '../../adapters/vector/AdminVectorProvider';
+import { GeminiAdapter } from '../../adapters/ai/GeminiAdapter';
+import { ArticleDatabase } from '../src/db/ArticleDatabase'; // your VectorDatabase<Article>
+
+const gemini = new GeminiAdapter({ apiKey: process.env.GEMINI_API_KEY! });
+const articleDb = new ArticleDatabase({
+  provider: new AdminClientProvider({ context: { auth: { uid: 'system' } } }),
+  vectorProvider: new AdminVectorProvider(),
+});
+
+const searcher: KnowledgeSearcher = {
+  embed: (text) => gemini.embed(text).then((r) => r[0]),
+  search: (vec, limit) =>
+    articleDb
+      .findSimilar(vec, { limit })
+      .then((r) => r.map((x) => ({ id: x.item.id, content: x.item.body, score: x.distance }))),
+};
+
+const mastra = await createMastraFromEnv({
+  provider: 'anthropic',
+  overrides: { knowledgeSearcher: searcher },
+});
+```
+
+---
+
+## Wiring into Cloud Functions / Express
+
+### Cloud Functions
+
+```typescript
+// packages/functions/src/index.ts
+import { createMastraFromEnv } from '@vue-firebase-express/agent';
+import { CloudFunctionsAdapter } from '../../adapters/backend/cloud-functions/src';
+
+let _mastra: Awaited<ReturnType<typeof createMastraFromEnv>>;
+async function getMastra() {
+  _mastra ??= await createMastraFromEnv();
+  return _mastra;
+}
+
+adapter.registerCallable('chat', requireAuth(async (request) => {
+  const mastra = await getMastra();
+  const agent = mastra.getAgent('assistant');
+  const result = await agent.generate(request.data.message, {
+    memory: { thread: request.auth!.uid },
+  });
+  return { text: result.text };
+}));
+
+adapter.registerCallable('research', requireAuth(async (request) => {
+  const mastra = await getMastra();
+  const run = mastra.getWorkflow('researchWorkflow').createRun();
+  await run.start({ inputData: { query: request.data.query, threadId: request.auth!.uid } });
+  return run.result;
+}));
+```
+
+### Express
+
+```typescript
+// packages/adapters/backend/express/src/server.ts
+import { createMastraFromEnv } from '@vue-firebase-express/agent';
+
+const mastra = await createMastraFromEnv();
+
+app.post('/api/chat', async (req, res) => {
+  const agent = mastra.getAgent('assistant');
+  const result = await agent.generate(req.body.message, {
+    memory: { thread: req.user!.uid },
+  });
+  res.json({ text: result.text });
+});
+```
+
+---
+
+## Adding Custom Tools
+
+```typescript
+import { createTool } from '@mastra/core/tools';
+import { z } from 'zod';
+
+const getUserOrdersTool = createTool({
+  id: 'get-user-orders',
+  description: 'Fetches the authenticated user's recent orders from Firestore.',
+  inputSchema: z.object({ limit: z.number().int().min(1).max(20).optional() }),
+  outputSchema: z.object({ orders: z.array(z.object({ id: z.string(), total: z.number() })) }),
+  execute: async (inputData) => {
+    // query Firestore here
+    return { orders: [] };
+  },
+});
+
+// Pass it in when creating the instance:
+createMastraInstance({
+  model: ...,
+  // agents wired via createAssistantAgent receive these tools automatically
+});
+
+// Or extend the agent directly:
+import { createAssistantAgent } from '@vue-firebase-express/agent';
+const agent = createAssistantAgent({
+  model: ...,
+  extraInstructions: 'You can look up user orders when asked.',
+  // add tools by modifying createAssistantAgent options or subclassing
+});
+```
+
+---
+
+## Adding Custom Workflow Steps
+
+```typescript
+import { createStep } from '@mastra/core/workflows';
+import { z } from 'zod';
+
+const sendEmailStep = createStep({
+  id: 'send-email',
+  inputSchema: z.object({ to: z.string(), subject: z.string(), body: z.string() }),
+  outputSchema: z.object({ sent: z.boolean() }),
+  execute: async ({ inputData }) => {
+    // call your email service
+    return { sent: true };
+  },
+});
+```
+
+---
+
+## Defaults by Provider
+
+| Provider | Default assistant model | Default classifier model |
+|---|---|---|
+| `anthropic` | `claude-sonnet-4-6` | same |
+| `openai` | `gpt-4o` | same |
+| `gemini` | `gemini-1.5-flash` | same |
+
+Recommended cost-saving setup:
+```env
+AI_PROVIDER=anthropic
+ANTHROPIC_API_KEY=...
+AI_CLASSIFIER_PROVIDER=openai
+OPENAI_API_KEY=...
+AI_CLASSIFIER_MODEL=gpt-4o-mini
+```

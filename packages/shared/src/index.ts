@@ -10,5 +10,6 @@ export { withRateLimit, createMemoryRateLimiter } from './helpers/rateLimit';
 export { logger } from './helpers/logger';
 export { createCaller, createApi } from './helpers/api';
 export { dateFromTimestamp, convertTimestamps } from './helpers/timestamp';
+export { MemoryCacheAdapter } from './helpers/cache';
 export type { ApiClientConfig, BackendMode } from './helpers/api';
 export type { RateLimiter } from './helpers/rateLimit';

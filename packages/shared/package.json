@@ -18,10 +18,14 @@
   },
   "peerDependencies": {
     "@sentry/node": "^9.0.0",
+    "@upstash/redis": "^1.34.0",
     "firebase-admin": "^13.0.0"
   },
   "peerDependenciesMeta": {
     "@sentry/node": {
+      "optional": true
+    },
+    "@upstash/redis": {
       "optional": true
     },
     "firebase-admin": {
@@ -29,6 +33,7 @@
     }
   },
   "devDependencies": {
+    "@upstash/redis": "^1.34.0",
     "@vue/tsconfig": "^0.7.0",
     "firebase-admin": "^13.0.0",
     "typescript": "5.4.2",

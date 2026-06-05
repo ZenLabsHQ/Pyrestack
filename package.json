@@ -5,6 +5,7 @@
   "private": true,
   "workspaces": [
     "packages/shared",
+    "packages/agent",
     "packages/app",
     "packages/functions",
     "packages/adapters/backend/express",
@@ -23,7 +24,8 @@
     "emulators:start": "yarn functions:build && firebase emulators:start --project demo-project",
     "scaffold": "tsx scripts/scaffold.ts",
     "lint": "eslint packages/*/src packages/adapters/*/src --ext .ts,.vue",
-    "test:shared": "yarn workspace @vue-firebase-express/shared test"
+    "test:shared": "yarn workspace @vue-firebase-express/shared test",
+    "agent:type-check": "yarn workspace @vue-firebase-express/agent type-check"
   },
   "devDependencies": {
     "@vue/eslint-config-prettier": "^10.0.0",

@@ -1481,8 +1481,10 @@ async function scaffoldEntity() {
   const collectionType = await choose('\n  Collection type:', [
     'Top-level collection',
     'Subcollection (child of another)',
+    'Vector-enabled  (AI similarity search via Firestore findNearest)',
   ] as const);
   const isSubcollection = collectionType === 'Subcollection (child of another)';
+  const isVector = collectionType.startsWith('Vector-enabled');
 
   let parentEntityName = '';
   let ParentPascalName = '';
@@ -1507,11 +1509,15 @@ async function scaffoldEntity() {
   // Model
   const fieldLines =
     fields.length > 0 ? fields.map((f) => `  ${f}: string;`).join('\n') : '  // Add your fields here';
+  const modelImport = isVector
+    ? `import type { VectorModel } from '../db/VectorDatabase';`
+    : `import type { Model } from './models';`;
+  const modelExtends = isVector ? 'VectorModel' : 'Model';
   write(
     modelPath,
-    `import type { Model } from './models';
+    `${modelImport}
 
-export interface ${PascalName} extends Model {
+export interface ${PascalName} extends ${modelExtends} {
 ${fieldLines}
 }
 `,
@@ -1533,6 +1539,24 @@ export class ${PascalName}Database extends ChildDatabase<${PascalName}, ${Parent
 }
 
 export type ${PascalName}DatabaseOptions = ChildDatabaseOptions<${ParentPascalName}Database>;
+`;
+  } else if (isVector) {
+    dbContent = `import type { ${PascalName} } from '../models/${PascalName}';
+import { VectorDatabase } from './VectorDatabase';
+import type { VectorDatabaseOptions } from './VectorDatabase';
+
+export class ${PascalName}Database extends VectorDatabase<${PascalName}> {
+  constructor(options: VectorDatabaseOptions) {
+    super(options);
+  }
+
+  collectionName(): string {
+    return '${collectionName}';
+  }
+
+  // Override to use a different field name (default: 'embedding')
+  // vectorField(): string { return 'embedding'; }
+}
 `;
   } else {
     dbContent = `import type { ${PascalName} } from '../models/${PascalName}';
@@ -1588,7 +1612,7 @@ ${storeReadFromDb}
 
   format(generated);
 
-  console.log(`\n  ✅  Generated ${PascalName} entity`);
+  console.log(`\n  ✅  Generated ${PascalName} entity${isVector ? ' (vector-enabled)' : ''}`);
   console.log('\n  Files:');
   console.log(`    packages/shared/src/models/${PascalName}.ts`);
   console.log(`    packages/shared/src/db/${PascalName}Database.ts`);
@@ -1597,6 +1621,17 @@ ${storeReadFromDb}
   console.log('    packages/shared/src/models/index.ts');
   console.log('    packages/shared/src/db/index.ts');
   console.log('    packages/shared/src/stores/index.ts');
+  if (isVector) {
+    console.log('\n  Vector setup required:');
+    console.log('    1. Add a Firestore vector index in firebase.indexes.json:');
+    console.log(`       { "collectionGroup": "${collectionName}", "fields": [{ "fieldPath": "embedding",`);
+    console.log('         "vectorConfig": { "dimension": 1536, "flat": {} } }] }');
+    console.log('       (dimension: 1536 = OpenAI text-embedding-3-small, 768 = Gemini text-embedding-004)');
+    console.log('    2. Pass vectorProvider when constructing the database:');
+    console.log(`       new ${PascalName}Database({ provider, vectorProvider: new AdminVectorProvider() })`);
+    console.log('    3. Store embeddings:  db.storeEmbedding(id, embedding)');
+    console.log('    4. Search:            db.findSimilar(queryEmbedding, { limit: 10 })');
+  }
   console.log('\n  Usage:');
   if (isSubcollection) {
     const parentDbVar = parentEntityName + 'Db';
