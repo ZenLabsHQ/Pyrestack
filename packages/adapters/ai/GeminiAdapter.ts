@@ -1,13 +1,19 @@
 /**
- * Google Gemini adapter — completion, streaming, and embeddings.
+ * Google Gemini adapter — completion, streaming, embeddings, and vision (multimodal).
  *
  * Install: yarn add @google/generative-ai
  * Env vars: GEMINI_API_KEY
+ *
+ * Vision notes:
+ *   - base64 strings and Uint8Array images are sent as inlineData (works immediately).
+ *   - URL strings are sent as fileData (requires the Gemini File API; use the Files SDK for large files).
  */
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import type { Content, Part } from '@google/generative-ai';
 import type {
   AiPort,
   AiMessage,
+  AiContentPart,
   AiCompletionOptions,
   AiCompletionResult,
   AiStreamChunk,
@@ -35,13 +41,13 @@ export class GeminiAdapter implements AiPort, EmbeddingPort {
   }
 
   async complete(messages: AiMessage[], options?: AiCompletionOptions): Promise<AiCompletionResult> {
-    const { systemInstruction, history, lastMessage } = splitMessages(messages, options?.systemPrompt);
+    const { systemInstruction, history, lastParts } = splitMessages(messages, options?.systemPrompt);
     const model = this.genAI.getGenerativeModel({
       model: options?.model ?? this.defaultModel,
       ...(systemInstruction ? { systemInstruction } : {}),
     });
     const chat = model.startChat({ history });
-    const result = await chat.sendMessage(lastMessage);
+    const result = await chat.sendMessage(lastParts);
     const response = result.response;
     return {
       content: response.text(),
@@ -57,13 +63,13 @@ export class GeminiAdapter implements AiPort, EmbeddingPort {
     messages: AiMessage[],
     options?: AiCompletionOptions,
   ): AsyncIterable<AiStreamChunk> {
-    const { systemInstruction, history, lastMessage } = splitMessages(messages, options?.systemPrompt);
+    const { systemInstruction, history, lastParts } = splitMessages(messages, options?.systemPrompt);
     const model = this.genAI.getGenerativeModel({
       model: options?.model ?? this.defaultModel,
       ...(systemInstruction ? { systemInstruction } : {}),
     });
     const chat = model.startChat({ history });
-    const result = await chat.sendMessageStream(lastMessage);
+    const result = await chat.sendMessageStream(lastParts);
     for await (const chunk of result.stream) {
       const text = chunk.text();
       if (text) yield { delta: text, done: false };
@@ -81,7 +87,6 @@ export class GeminiAdapter implements AiPort, EmbeddingPort {
       return [result.embedding.values as number[]];
     }
 
-    // batchEmbedContents = one API call for N texts, more efficient than Promise.all
     const batch = await model.batchEmbedContents({
       requests: inputs.map((text) => ({
         model: `models/${modelName}`,
@@ -92,30 +97,62 @@ export class GeminiAdapter implements AiPort, EmbeddingPort {
   }
 }
 
+function toParts(content: string | AiContentPart[]): Part[] {
+  if (typeof content === 'string') return [{ text: content }];
+  return content.map((part): Part => {
+    if (part.type === 'text') return { text: part.text };
+    return imagePartToGemini(part);
+  });
+}
+
+function imagePartToGemini(part: Extract<AiContentPart, { type: 'image' }>): Part {
+  const { image, mimeType = 'image/jpeg' } = part;
+
+  if (image instanceof Uint8Array) {
+    return { inlineData: { mimeType, data: Buffer.from(image).toString('base64') } };
+  }
+  if (image instanceof URL) {
+    return { fileData: { mimeType, fileUri: image.href } };
+  }
+  if (image.startsWith('http://') || image.startsWith('https://')) {
+    return { fileData: { mimeType, fileUri: image } };
+  }
+  // base64 string
+  return { inlineData: { mimeType, data: image } };
+}
+
+function extractText(content: string | AiContentPart[]): string {
+  if (typeof content === 'string') return content;
+  return content
+    .filter((p): p is Extract<AiContentPart, { type: 'text' }> => p.type === 'text')
+    .map((p) => p.text)
+    .join('');
+}
+
 function splitMessages(
   messages: AiMessage[],
   systemPrompt?: string,
 ): {
   systemInstruction: string | undefined;
-  history: { role: 'user' | 'model'; parts: { text: string }[] }[];
-  lastMessage: string;
+  history: Content[];
+  lastParts: Part[];
 } {
   const systemParts = [
     ...(systemPrompt ? [systemPrompt] : []),
-    ...messages.filter((m) => m.role === 'system').map((m) => m.content),
+    ...messages.filter((m) => m.role === 'system').map((m) => extractText(m.content)),
   ];
   const nonSystem = messages.filter((m) => m.role !== 'system');
   if (nonSystem.length === 0) throw new Error('GeminiAdapter: at least one non-system message required');
 
-  const history = nonSystem.slice(0, -1).map((m) => ({
-    role: (m.role === 'assistant' ? 'model' : 'user') as 'user' | 'model',
-    parts: [{ text: m.content }],
+  const history: Content[] = nonSystem.slice(0, -1).map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: toParts(m.content),
   }));
-  const lastMessage = nonSystem[nonSystem.length - 1].content;
+  const lastParts = toParts(nonSystem[nonSystem.length - 1].content);
 
   return {
     systemInstruction: systemParts.length > 0 ? systemParts.join('\n') : undefined,
     history,
-    lastMessage,
+    lastParts,
   };
 }

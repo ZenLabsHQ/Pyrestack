@@ -1,5 +1,5 @@
 /**
- * OpenAI adapter — completion, streaming, and embeddings.
+ * OpenAI adapter — completion, streaming, embeddings, and vision (multimodal).
  *
  * Install: yarn add openai
  * Env vars: OPENAI_API_KEY
@@ -8,6 +8,7 @@ import OpenAI from 'openai';
 import type {
   AiPort,
   AiMessage,
+  AiContentPart,
   AiCompletionOptions,
   AiCompletionResult,
   AiStreamChunk,
@@ -90,6 +91,34 @@ export class OpenAIAdapter implements AiPort, EmbeddingPort {
   }
 }
 
+function imageToDataUrl(image: string | URL | Uint8Array, mimeType?: string): string {
+  const mime = mimeType ?? 'image/jpeg';
+  if (image instanceof URL) return image.href;
+  if (image instanceof Uint8Array) {
+    return `data:${mime};base64,${Buffer.from(image).toString('base64')}`;
+  }
+  if (image.startsWith('http://') || image.startsWith('https://')) return image;
+  return `data:${mime};base64,${image}`;
+}
+
+function toOpenAIUserContent(
+  content: string | AiContentPart[],
+): string | OpenAI.ChatCompletionContentPart[] {
+  if (typeof content === 'string') return content;
+  return content.map((part): OpenAI.ChatCompletionContentPart => {
+    if (part.type === 'text') return { type: 'text', text: part.text };
+    return { type: 'image_url', image_url: { url: imageToDataUrl(part.image, part.mimeType) } };
+  });
+}
+
+function extractText(content: string | AiContentPart[]): string {
+  if (typeof content === 'string') return content;
+  return content
+    .filter((p): p is Extract<AiContentPart, { type: 'text' }> => p.type === 'text')
+    .map((p) => p.text)
+    .join('');
+}
+
 function buildMessages(
   messages: AiMessage[],
   systemPrompt?: string,
@@ -97,7 +126,14 @@ function buildMessages(
   const out: OpenAI.ChatCompletionMessageParam[] = [];
   if (systemPrompt) out.push({ role: 'system', content: systemPrompt });
   for (const m of messages) {
-    out.push({ role: m.role as 'user' | 'assistant' | 'system', content: m.content });
+    if (m.role === 'system') {
+      out.push({ role: 'system', content: extractText(m.content) });
+    } else if (m.role === 'assistant') {
+      // assistant messages only support text
+      out.push({ role: 'assistant', content: extractText(m.content) });
+    } else {
+      out.push({ role: 'user', content: toOpenAIUserContent(m.content) });
+    }
   }
   return out;
 }

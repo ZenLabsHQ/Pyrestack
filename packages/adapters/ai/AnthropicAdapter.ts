@@ -1,5 +1,5 @@
 /**
- * Anthropic adapter — text completion and streaming only.
+ * Anthropic adapter — text completion, streaming, and vision (multimodal).
  * Anthropic does not offer an embedding API. Use OpenAIAdapter or GeminiAdapter for embeddings.
  *
  * Install: yarn add @anthropic-ai/sdk
@@ -9,6 +9,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type {
   AiPort,
   AiMessage,
+  AiContentPart,
   AiCompletionOptions,
   AiCompletionResult,
   AiStreamChunk,
@@ -42,7 +43,7 @@ export class AnthropicAdapter implements AiPort {
       ...(systemText ? { system: systemText } : {}),
       messages: userMessages.map((m) => ({
         role: m.role as 'user' | 'assistant',
-        content: m.content,
+        content: toAnthropicContent(m.content),
       })),
     });
     const block = response.content[0];
@@ -65,7 +66,7 @@ export class AnthropicAdapter implements AiPort {
       ...(systemText ? { system: systemText } : {}),
       messages: userMessages.map((m) => ({
         role: m.role as 'user' | 'assistant',
-        content: m.content,
+        content: toAnthropicContent(m.content),
       })),
     });
     for await (const event of stream) {
@@ -80,13 +81,49 @@ export class AnthropicAdapter implements AiPort {
   }
 }
 
+type AnthropicContent = string | Anthropic.MessageParam['content'];
+
+function toAnthropicContent(content: string | AiContentPart[]): AnthropicContent {
+  if (typeof content === 'string') return content;
+  return content.map((part): Anthropic.ContentBlockParam => {
+    if (part.type === 'text') return { type: 'text', text: part.text };
+    return imagePartToAnthropic(part);
+  });
+}
+
+function imagePartToAnthropic(part: Extract<AiContentPart, { type: 'image' }>): Anthropic.ContentBlockParam {
+  const { image, mimeType } = part;
+  const mediaType = (mimeType ?? 'image/jpeg') as Anthropic.Base64ImageSource['media_type'];
+
+  if (image instanceof URL) {
+    return { type: 'image', source: { type: 'url', url: image.href } };
+  }
+  if (image instanceof Uint8Array) {
+    const data = Buffer.from(image).toString('base64');
+    return { type: 'image', source: { type: 'base64', media_type: mediaType, data } };
+  }
+  // string: detect URL vs base64
+  if (image.startsWith('http://') || image.startsWith('https://')) {
+    return { type: 'image', source: { type: 'url', url: image } };
+  }
+  return { type: 'image', source: { type: 'base64', media_type: mediaType, data: image } };
+}
+
+function extractText(content: string | AiContentPart[]): string {
+  if (typeof content === 'string') return content;
+  return content
+    .filter((p): p is Extract<AiContentPart, { type: 'text' }> => p.type === 'text')
+    .map((p) => p.text)
+    .join('');
+}
+
 function splitSystem(
   messages: AiMessage[],
   systemPrompt?: string,
 ): { systemText: string | undefined; userMessages: AiMessage[] } {
   const systemParts = [
     ...(systemPrompt ? [systemPrompt] : []),
-    ...messages.filter((m) => m.role === 'system').map((m) => m.content),
+    ...messages.filter((m) => m.role === 'system').map((m) => extractText(m.content)),
   ];
   return {
     systemText: systemParts.length > 0 ? systemParts.join('\n') : undefined,

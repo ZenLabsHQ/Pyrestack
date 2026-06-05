@@ -287,6 +287,126 @@ const sendEmailStep = createStep({
 
 ---
 
+## Image Generation
+
+Connect an `ImageGenerationPort` adapter to give the assistant a `generateImage` tool.
+
+### OpenAI (DALL-E 3)
+
+```typescript
+import { createMastraInstance } from '@vue-firebase-express/agent';
+import { OpenAIImageAdapter } from '../../adapters/image/OpenAIImageAdapter';
+
+const mastra = createMastraInstance({
+  model: ...,
+  imageGenerator: new OpenAIImageAdapter({ apiKey: process.env.OPENAI_API_KEY! }),
+});
+```
+
+### Higgsfield
+
+```typescript
+import { HiggsFieldImageAdapter } from '../../adapters/image/HiggsFieldImageAdapter';
+
+const mastra = createMastraInstance({
+  model: ...,
+  imageGenerator: new HiggsFieldImageAdapter({
+    apiKey: process.env.HIGGSFIELD_API_KEY!,
+    defaultModel: 'imagen', // override per-call via options.model
+  }),
+});
+```
+
+Direct use (without Mastra):
+
+```typescript
+const adapter = new HiggsFieldImageAdapter({ apiKey: process.env.HIGGSFIELD_API_KEY! });
+
+// Blocking — waits until the image is ready (~5–30s)
+const images = await adapter.generate('a cat on the moon', { model: 'imagen', n: 1 });
+console.log(images[0].url);
+
+// Two-step — for Cloud Functions where blocking is a concern
+const jobId = await adapter.startJob('a cat on the moon');
+// store jobId, return to client ...
+const images2 = await adapter.pollJob(jobId); // call from a second endpoint
+```
+
+---
+
+## Video Generation
+
+Connect a `VideoGenerationPort` adapter to give the assistant a `generateVideo` tool.
+
+### Higgsfield (Seadream, Kling, Nano, Banana)
+
+```env
+HIGGSFIELD_API_KEY=sk-...
+```
+
+```typescript
+import { createMastraInstance } from '@vue-firebase-express/agent';
+import { HiggsFieldAdapter } from '../../adapters/video/HiggsFieldAdapter';
+
+const mastra = createMastraInstance({
+  model: ...,
+  videoGenerator: new HiggsFieldAdapter({
+    apiKey: process.env.HIGGSFIELD_API_KEY!,
+    defaultModel: 'seadream', // or 'kling', 'nano', 'banana'
+  }),
+});
+
+// The agent now has a generateVideo tool — user can say "make a video of a sunset"
+const agent = mastra.getAgent('assistant');
+const result = await agent.generate('Create a 5-second video of waves crashing on a beach', {
+  memory: { thread: userId },
+});
+```
+
+Direct use (without Mastra):
+
+```typescript
+const adapter = new HiggsFieldAdapter({ apiKey: process.env.HIGGSFIELD_API_KEY! });
+
+// Blocking — polls until the video is ready (30–120s typical)
+const video = await adapter.generate('waves crashing on a beach', {
+  model: 'kling',
+  duration: 5,
+  aspectRatio: '16:9',
+});
+console.log(video.url);
+
+// Image-to-video
+const video2 = await adapter.generate('animate this landscape', {
+  model: 'seadream',
+  referenceImage: 'https://example.com/landscape.jpg',
+});
+
+// Two-step — for Cloud Functions
+const jobId = await adapter.startJob('waves crashing', { model: 'nano' });
+// store jobId, return to client ...
+const video3 = await adapter.pollJob(jobId); // call from a second endpoint
+```
+
+### Using both image and video together
+
+Both adapters share the same API key:
+
+```typescript
+import { HiggsFieldImageAdapter } from '../../adapters/image/HiggsFieldImageAdapter';
+import { HiggsFieldAdapter } from '../../adapters/video/HiggsFieldAdapter';
+
+const apiKey = process.env.HIGGSFIELD_API_KEY!;
+
+const mastra = createMastraInstance({
+  model: ...,
+  imageGenerator: new HiggsFieldImageAdapter({ apiKey }),
+  videoGenerator: new HiggsFieldAdapter({ apiKey, defaultModel: 'kling' }),
+});
+```
+
+---
+
 ## Defaults by Provider
 
 | Provider | Default assistant model | Default classifier model |

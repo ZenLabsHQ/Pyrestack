@@ -29,3 +29,6 @@ export type { StoragePort, AdminStoragePort, UploadTask, UploadOptions, UploadPr
 export type { AiPort, EmbeddingPort, AiMessage, AiCompletionOptions, AiCompletionResult, AiStreamChunk, EmbeddingOptions } from './Ai.port';
 export type { CachePort, CacheSetOptions } from './Cache.port';
 export type { VectorProviderPort, FindNearestOptions, VectorSearchResult, DistanceMeasure } from './Vector.port';
+export type { AiContentPart } from './Ai.port';
+export type { ImageGenerationPort, ImageGenerationOptions, GeneratedImage } from './Image.port';
+export type { VideoGenerationPort, VideoGenerationOptions, GeneratedVideo } from './Video.port';

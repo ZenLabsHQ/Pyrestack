@@ -1,6 +1,10 @@
+export type AiContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; image: string | URL | Uint8Array; mimeType?: string };
+
 export interface AiMessage {
   role: 'user' | 'assistant' | 'system';
-  content: string;
+  content: string | AiContentPart[];
 }
 
 export interface AiCompletionOptions {

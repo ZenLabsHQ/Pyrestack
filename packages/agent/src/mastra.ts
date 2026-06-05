@@ -3,6 +3,7 @@ import { Agent } from '@mastra/core/agent';
 import type { MastraModelConfig } from '@mastra/core/llm';
 import { Memory } from '@mastra/memory';
 import { UpstashStore } from '@mastra/upstash';
+import type { ImageGenerationPort, VideoGenerationPort } from '@vue-firebase-express/shared';
 import { createAssistantAgent, type AssistantAgentOptions } from './agents/assistant.agent';
 import { createResearchWorkflow } from './workflows/research.workflow';
 
@@ -19,6 +20,10 @@ export interface MastraConfig {
   upstash?: { url: string; token: string };
   /** Override the assistant's system instructions. */
   assistantInstructions?: string;
+  /** Inject an ImageGenerationPort to enable the generate-image tool in the assistant. */
+  imageGenerator?: ImageGenerationPort;
+  /** Inject a VideoGenerationPort to enable the generate-video tool in the assistant. */
+  videoGenerator?: VideoGenerationPort;
 }
 
 /**
@@ -69,6 +74,8 @@ export function createMastraInstance(config: MastraConfig): Mastra {
     memory,
     knowledgeSearcher: config.knowledgeSearcher,
     extraInstructions: config.assistantInstructions,
+    imageGenerator: config.imageGenerator,
+    videoGenerator: config.videoGenerator,
   });
 
   const classifier = new Agent({

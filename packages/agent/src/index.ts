@@ -7,4 +7,4 @@ export {
 } from './mastra';
 export { createAssistantAgent, type AssistantAgentOptions } from './agents';
 export { createResearchWorkflow } from './workflows';
-export { getCurrentDateTimeTool, createKnowledgeSearchTool, type KnowledgeSearcher } from './tools';
+export { getCurrentDateTimeTool, createKnowledgeSearchTool, type KnowledgeSearcher, createGenerateImageTool, createGenerateVideoTool } from './tools';
