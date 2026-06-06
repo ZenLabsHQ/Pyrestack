@@ -73,7 +73,7 @@ export class ExpressAdapter implements BackendPort {
         const requestId = req.headers['x-request-id'] as string;
         const backendReq: BackendRequest = {
           body: req.body,
-          params: req.params,
+          params: req.params as Record<string, string>,
           query: req.query as Record<string, string>,
           headers: req.headers as Record<string, string | string[]>,
         };
@@ -151,6 +151,15 @@ export class ExpressAdapter implements BackendPort {
         }
       }
     });
+  }
+
+  /**
+   * Returns the underlying Express application.
+   * Use this when deploying to Vercel or any platform that expects a Node.js
+   * http.Handler instead of a running server (e.g. `export default adapter.getApp()`).
+   */
+  getApp(): Express {
+    return this.app;
   }
 
   start(port = 8080): Promise<void> {

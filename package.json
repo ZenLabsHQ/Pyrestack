@@ -8,6 +8,7 @@
     "packages/agent",
     "packages/app",
     "packages/functions",
+    "packages/vercel",
     "packages/adapters/backend/express",
     "packages/adapters/backend/cloud-functions",
     "packages/adapters/backend/bun",

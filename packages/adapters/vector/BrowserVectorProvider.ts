@@ -1,11 +1,17 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 /**
- * Client-side Firestore vector provider using the Firebase JS SDK (v11+).
+ * Client-side Firestore vector provider using the Firebase JS SDK.
  *
- * Requires a Firestore vector index — same index as AdminVectorProvider.
- * findNearest() is available in Firebase JS SDK v11.0.0+.
+ * NOTE: The Firestore browser SDK does NOT support vector similarity search
+ * (findNearest). That API exists only in firebase-admin (server-side).
+ *
+ * Use AdminVectorProvider on the server and expose the search as a backend
+ * callable, then call it from the browser via your BackendPort client.
+ *
+ * storeVector() works fine from the browser — use it to write embeddings.
  */
 import type { FirebaseApp } from 'firebase/app';
-import { getFirestore, collection, getDocs, doc, setDoc } from 'firebase/firestore';
+import { getFirestore, doc, setDoc } from 'firebase/firestore';
 import type { VectorProviderPort, FindNearestOptions, VectorSearchResult } from '@vue-firebase-express/shared';
 
 export class BrowserVectorProvider implements VectorProviderPort {
@@ -15,34 +21,21 @@ export class BrowserVectorProvider implements VectorProviderPort {
     this.app = app;
   }
 
-  async findNearest(
-    collectionName: string,
-    field: string,
-    vector: number[],
-    options?: FindNearestOptions,
+  findNearest(
+    _collectionName: string,
+    _field: string,
+    _vector: number[],
+    _options?: FindNearestOptions,
   ): Promise<VectorSearchResult[]> {
-    const { findNearest: fbFindNearest } = await import('firebase/firestore');
-    const db = getFirestore(this.app);
-    const coll = collection(db, collectionName);
-
-    const vectorQuery = fbFindNearest(coll, field, vector as unknown as Parameters<typeof fbFindNearest>[2], {
-      limit: options?.limit ?? 10,
-      distanceMeasure: options?.distanceMeasure ?? 'COSINE',
-      distanceResultField: '__distance',
-    });
-
-    const snapshot = await getDocs(vectorQuery);
-    return snapshot.docs.map((docSnap) => {
-      const data = docSnap.data() as Record<string, unknown>;
-      const distance = (data.__distance as number) ?? 0;
-      const { __distance: _ignored, ...rest } = data;
-      return { id: docSnap.id, data: rest, distance };
-    });
+    throw new Error(
+      'BrowserVectorProvider does not support findNearest. ' +
+      'Vector similarity search requires firebase-admin (server-side). ' +
+      'Expose an AdminVectorProvider search as a backend callable and call it from the browser.',
+    );
   }
 
   async storeVector(collectionName: string, id: string, field: string, vector: number[]): Promise<void> {
     const db = getFirestore(this.app);
-    // Browser SDK accepts number[] directly — Firestore auto-converts to vector type.
     await setDoc(doc(db, collectionName, id), { [field]: vector }, { merge: true });
   }
 }
