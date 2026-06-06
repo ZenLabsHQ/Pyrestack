@@ -17,7 +17,8 @@
     "packages/adapters/ui/tailwind",
     "packages/adapters/design-system",
     "packages/adapters/auth",
-    "packages/adapters/storage"
+    "packages/adapters/storage",
+    "packages/adapters/storage-s3"
   ],
   "scripts": {
     "dev": "yarn workspace @pyrestack/app dev",

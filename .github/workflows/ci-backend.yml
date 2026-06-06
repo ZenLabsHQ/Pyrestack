@@ -15,6 +15,7 @@ on:
       - 'packages/adapters/vector/**'
       - 'packages/adapters/cache/**'
       - 'packages/adapters/storage/**'
+      - 'packages/adapters/storage-s3/**'
       # scaffold:paths:end
       - 'package.json'
       - 'yarn.lock'
@@ -81,6 +82,9 @@ jobs:
 
       - name: vercel
         run: yarn workspace @pyrestack/vercel type-check
+
+      - name: adapter-s3-storage
+        run: yarn workspace @pyrestack/adapter-s3-storage tsc --noEmit
       # scaffold:typecheck:end
 
   # ── Build ─────────────────────────────────────────────────────────────────────
