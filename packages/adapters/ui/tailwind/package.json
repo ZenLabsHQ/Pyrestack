@@ -1,11 +1,11 @@
 {
-  "name": "@vue-firebase-express/adapter-tailwind",
+  "name": "@pyrestack/adapter-tailwind",
   "version": "0.0.1",
   "private": true,
   "type": "module",
   "main": "TailwindAdapter.ts",
   "peerDependencies": {
-    "@vue-firebase-express/shared": "*",
+    "@pyrestack/shared": "*",
     "tailwindcss": "^3.4.0",
     "vue": "^3.5.0"
   },

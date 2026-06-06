@@ -18,11 +18,11 @@ const config = {
   external: ['firebase-admin', 'firebase-functions', 'firebase-admin/*', 'firebase-functions/*'],
   // Resolve workspace packages directly from their TypeScript source
   alias: {
-    '@vue-firebase-express/adapter-cloud-functions': resolve(
+    '@pyrestack/adapter-cloud-functions': resolve(
       __dirname,
       '../adapters/backend/cloud-functions/src/CloudFunctionsAdapter.ts'
     ),
-    '@vue-firebase-express/shared': resolve(__dirname, '../shared/src/index.ts'),
+    '@pyrestack/shared': resolve(__dirname, '../shared/src/index.ts'),
   },
 };
 

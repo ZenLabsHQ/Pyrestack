@@ -16,7 +16,7 @@
         "**/.yarn/install-state.gz",
         "**/src/**/*.ts"
       ],
-      "predeploy": ["yarn workspace @vue-firebase-express/functions build"]
+      "predeploy": ["yarn workspace @pyrestack/functions build"]
     }
   ],
   "hosting": {

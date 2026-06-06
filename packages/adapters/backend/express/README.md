@@ -1,4 +1,4 @@
-# @vue-firebase-express/adapter-express
+# @pyrestack/adapter-express
 
 Express.js backend adapter implementing `BackendPort`.
 
@@ -22,7 +22,7 @@ yarn add -D @types/express @types/cors
 ## Quick start
 
 ```typescript
-import { ExpressAdapter } from '@vue-firebase-express/adapter-express';
+import { ExpressAdapter } from '@pyrestack/adapter-express';
 
 const adapter = new ExpressAdapter();
 
@@ -59,7 +59,7 @@ The `auth` field is optional. The response body is:
 { "result": { "message": "Hello, Alice!" } }
 ```
 
-**Note:** This is a simple HTTP convention, not the Firebase client SDK callable protocol. If you need `httpsCallable()` compatibility on the client, use `@vue-firebase-express/adapter-cloud-functions` instead.
+**Note:** This is a simple HTTP convention, not the Firebase client SDK callable protocol. If you need `httpsCallable()` compatibility on the client, use `@pyrestack/adapter-cloud-functions` instead.
 
 ## Scheduled functions
 

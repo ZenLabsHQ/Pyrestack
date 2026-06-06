@@ -1,5 +1,5 @@
 {
-  "name": "@vue-firebase-express/adapter-firebase-storage",
+  "name": "@pyrestack/adapter-firebase-storage",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "./admin": "./AdminStorageAdapter.ts"
   },
   "peerDependencies": {
-    "@vue-firebase-express/shared": "*",
+    "@pyrestack/shared": "*",
     "firebase": "^11.0.0",
     "firebase-admin": "^13.0.0"
   },

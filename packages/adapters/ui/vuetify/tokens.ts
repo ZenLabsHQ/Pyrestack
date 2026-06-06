@@ -1,4 +1,4 @@
-import type { DesignTokens } from '@vue-firebase-express/shared';
+import type { DesignTokens } from '@pyrestack/shared';
 
 /** Maps DesignTokens to a Vuetify ThemeDefinition colors object. */
 export function toVuetifyColors(tokens: DesignTokens): Record<string, string> {

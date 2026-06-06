@@ -1,4 +1,4 @@
-# @vue-firebase-express/adapter-bun
+# @pyrestack/adapter-bun
 
 Bun-native backend adapter implementing `BackendPort`. Uses **Hono** as the HTTP framework running on `Bun.serve` — full path parameter support, CORS middleware, and optimized trie routing with zero Node.js dependencies.
 
@@ -27,7 +27,7 @@ bun add hono
 
 ```typescript
 import * as admin from 'firebase-admin';
-import { BunAdapter } from '@vue-firebase-express/adapter-bun';
+import { BunAdapter } from '@pyrestack/adapter-bun';
 import { initAdmin } from '../../shared/src/helpers/initAdmin';
 import { withAuth } from '../../shared/src/helpers/backend';
 

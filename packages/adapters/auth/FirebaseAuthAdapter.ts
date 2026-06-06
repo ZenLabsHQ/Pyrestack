@@ -12,7 +12,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import type { FirebaseApp } from 'firebase/app';
-import type { AuthPort, AuthUser, AuthStateCallback, AuthUnsubscribeFn } from '@vue-firebase-express/shared';
+import type { AuthPort, AuthUser, AuthStateCallback, AuthUnsubscribeFn } from '@pyrestack/shared';
 
 function toAuthUser(user: {
   uid: string;

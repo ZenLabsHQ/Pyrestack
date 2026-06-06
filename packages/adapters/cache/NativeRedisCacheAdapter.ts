@@ -8,7 +8,7 @@
  * Env vars: REDIS_URL (e.g. redis://localhost:6379 or redis://:password@host:6379)
  */
 import Redis from 'ioredis';
-import type { CachePort, CacheSetOptions } from '@vue-firebase-express/shared';
+import type { CachePort, CacheSetOptions } from '@pyrestack/shared';
 
 export interface NativeRedisCacheAdapterOptions {
   /**

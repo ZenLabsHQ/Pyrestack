@@ -10,7 +10,7 @@
  *   - Default size: '1024x1024'
  */
 import OpenAI from 'openai';
-import type { ImageGenerationPort, ImageGenerationOptions, GeneratedImage } from '@vue-firebase-express/shared';
+import type { ImageGenerationPort, ImageGenerationOptions, GeneratedImage } from '@pyrestack/shared';
 
 export interface OpenAIImageAdapterOptions {
   apiKey: string;

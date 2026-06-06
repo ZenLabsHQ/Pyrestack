@@ -1,4 +1,4 @@
-# @vue-firebase-express/agent
+# @pyrestack/agent
 
 Mastra-powered AI agent workspace. Provides a pluggable assistant agent, a multi-step research workflow, and optional RAG (Retrieval-Augmented Generation) via your existing `VectorDatabase`.
 
@@ -25,12 +25,12 @@ src/
 Packages are installed via yarn workspace — no version pinning needed in your code.
 
 ```bash
-yarn workspace @vue-firebase-express/agent add @mastra/core @mastra/memory @mastra/upstash ai zod
+yarn workspace @pyrestack/agent add @mastra/core @mastra/memory @mastra/upstash ai zod
 
 # Add at least one AI provider:
-yarn workspace @vue-firebase-express/agent add -D @ai-sdk/anthropic
-yarn workspace @vue-firebase-express/agent add -D @ai-sdk/openai
-yarn workspace @vue-firebase-express/agent add -D @ai-sdk/google
+yarn workspace @pyrestack/agent add -D @ai-sdk/anthropic
+yarn workspace @pyrestack/agent add -D @ai-sdk/openai
+yarn workspace @pyrestack/agent add -D @ai-sdk/google
 ```
 
 ---
@@ -92,7 +92,7 @@ UPSTASH_REDIS_REST_TOKEN=...
 ### 1. Simple chat with memory
 
 ```typescript
-import { createMastraFromEnv } from '@vue-firebase-express/agent';
+import { createMastraFromEnv } from '@pyrestack/agent';
 
 const mastra = await createMastraFromEnv();
 const agent = mastra.getAgent('assistant');
@@ -120,7 +120,7 @@ const output = run.result; // { answer, sources, intent }
 ### 3. Programmatic provider config (no env vars needed)
 
 ```typescript
-import { createMastraFromEnv } from '@vue-firebase-express/agent';
+import { createMastraFromEnv } from '@pyrestack/agent';
 
 const mastra = await createMastraFromEnv({
   provider: 'anthropic',
@@ -136,7 +136,7 @@ const mastra = await createMastraFromEnv({
 ### 4. Full manual config (maximum control)
 
 ```typescript
-import { createMastraInstance } from '@vue-firebase-express/agent';
+import { createMastraInstance } from '@pyrestack/agent';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 
@@ -155,7 +155,7 @@ const mastra = createMastraInstance({
 Connect your existing `VectorDatabase` to enable semantic search in both the assistant and the research workflow.
 
 ```typescript
-import { createMastraFromEnv, type KnowledgeSearcher } from '@vue-firebase-express/agent';
+import { createMastraFromEnv, type KnowledgeSearcher } from '@pyrestack/agent';
 import { AdminClientProvider } from '../../shared/src/providers/AdminClientProvider';
 import { AdminVectorProvider } from '../../adapters/vector/AdminVectorProvider';
 import { GeminiAdapter } from '../../adapters/ai/GeminiAdapter';
@@ -189,7 +189,7 @@ const mastra = await createMastraFromEnv({
 
 ```typescript
 // packages/functions/src/index.ts
-import { createMastraFromEnv } from '@vue-firebase-express/agent';
+import { createMastraFromEnv } from '@pyrestack/agent';
 import { CloudFunctionsAdapter } from '../../adapters/backend/cloud-functions/src';
 
 let _mastra: Awaited<ReturnType<typeof createMastraFromEnv>>;
@@ -219,7 +219,7 @@ adapter.registerCallable('research', requireAuth(async (request) => {
 
 ```typescript
 // packages/adapters/backend/express/src/server.ts
-import { createMastraFromEnv } from '@vue-firebase-express/agent';
+import { createMastraFromEnv } from '@pyrestack/agent';
 
 const mastra = await createMastraFromEnv();
 
@@ -258,7 +258,7 @@ createMastraInstance({
 });
 
 // Or extend the agent directly:
-import { createAssistantAgent } from '@vue-firebase-express/agent';
+import { createAssistantAgent } from '@pyrestack/agent';
 const agent = createAssistantAgent({
   model: ...,
   extraInstructions: 'You can look up user orders when asked.',
@@ -294,7 +294,7 @@ Connect an `ImageGenerationPort` adapter to give the assistant a `generateImage`
 ### OpenAI (DALL-E 3)
 
 ```typescript
-import { createMastraInstance } from '@vue-firebase-express/agent';
+import { createMastraInstance } from '@pyrestack/agent';
 import { OpenAIImageAdapter } from '../../adapters/image/OpenAIImageAdapter';
 
 const mastra = createMastraInstance({
@@ -345,7 +345,7 @@ HIGGSFIELD_API_KEY=sk-...
 ```
 
 ```typescript
-import { createMastraInstance } from '@vue-firebase-express/agent';
+import { createMastraInstance } from '@pyrestack/agent';
 import { HiggsFieldAdapter } from '../../adapters/video/HiggsFieldAdapter';
 
 const mastra = createMastraInstance({

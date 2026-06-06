@@ -1,4 +1,4 @@
-# @vue-firebase-express/vercel
+# @pyrestack/vercel
 
 Vercel Serverless deployment for the Express backend.
 This package is the Vercel counterpart to `packages/functions` (Firebase Cloud Functions).
@@ -78,20 +78,102 @@ yarn deploy
 
 ## Local Development
 
-```bash
-# Install Vercel CLI if needed
-yarn global add vercel
+There are two ways to run the API locally. Choose based on whether you need exact Vercel parity or just fast iteration.
 
-# From packages/vercel/
-yarn dev
-# Starts the Vercel dev server at http://localhost:3000
+---
+
+### Option A — `dev:local` (fast, no Vercel CLI needed)
+
+Runs the Express app directly with `tsx watch`. Hot-reloads on every save. No Vercel account or linking required.
+
+```bash
+# 1. Copy the env example and fill in your Firebase service account
+cp packages/vercel/.env.example packages/vercel/.env
+
+# 2. Start the server
+yarn workspace @pyrestack/vercel dev:local
+# API listening on http://localhost:3001
 ```
 
-Create `packages/vercel/.env` for local secrets:
+`api/_server.ts` is the local entry point — it imports the app from `api/index.ts` and calls `.listen()`. Vercel ignores files prefixed with `_` so it is never deployed.
 
-```env
-SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"..."}
-CORS_ORIGIN=http://localhost:5173
+---
+
+### Option B — `vercel dev` (faithful Vercel simulation)
+
+Runs the Vercel CLI dev server, which wraps your handler the same way production does — same routing, same function timeout simulation, same env var loading.
+
+```bash
+# 1. Link the local project to your Vercel project (once)
+cd packages/vercel
+vercel link
+# Follow the prompts — select your org and project
+
+# 2. Pull production env vars into a local file
+vercel env pull .env.local
+# Creates packages/vercel/.env.local with all vars from your Vercel project
+
+# 3. Start
+yarn workspace @pyrestack/vercel dev
+# API listening on http://localhost:3000 (Vercel CLI default port)
+```
+
+Use this when you want to catch issues caused by the Vercel serverless wrapper — cold start behaviour, function timeout limits, etc. Use `dev:local` for everyday iteration.
+
+---
+
+### Testing the running API
+
+```bash
+# Health check (raw route)
+curl http://localhost:3001/health
+
+# Public callable
+curl -X POST http://localhost:3001/__callable/ping \
+  -H "Content-Type: application/json" \
+  -d '{"data": {}}'
+# → {"result":{"pong":true,"timestamp":"..."}}
+
+# Authenticated callable — get a real ID token from Firebase first
+TOKEN=$(firebase auth:export - 2>/dev/null | head -1)   # or grab from browser DevTools
+curl -X POST http://localhost:3001/__callable/getProfile \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"data": {}}'
+
+# Validation error (422)
+curl -X POST http://localhost:3001/__callable/createPost \
+  -H "Content-Type: application/json" \
+  -d '{"data": {"title": ""}}'
+# → {"error":{"code":422,"message":"Validation failed","details":["title: Title is required"]}}
+
+# Scheduled job (GET, no auth)
+curl http://localhost:3001/__scheduled/dailyCleanup
+```
+
+### Getting a Firebase ID token for testing
+
+**From the browser** (easiest):
+1. Sign in to your Vue app locally
+2. Open DevTools → Console
+3. Run: `await firebase.auth().currentUser.getIdToken(true)`
+4. Copy the token string
+
+**From the Firebase Auth emulator**:
+```bash
+# Start emulators, sign in via the app, then grab the token from the network tab
+# (look for requests to identitytoolkit.googleapis.com)
+```
+
+**With a test user script** (for CI):
+```ts
+// scripts/get-test-token.ts
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
+
+const app = initializeApp({ apiKey: '...', projectId: '...' });
+const { user } = await signInWithEmailAndPassword(getAuth(app), 'test@example.com', 'password');
+console.log(await user.getIdToken());
 ```
 
 ---

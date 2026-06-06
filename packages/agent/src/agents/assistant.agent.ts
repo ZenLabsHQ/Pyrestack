@@ -2,7 +2,7 @@ import { Agent } from '@mastra/core/agent';
 import type { ToolsInput } from '@mastra/core/agent';
 import type { MastraModelConfig } from '@mastra/core/llm';
 import type { Memory } from '@mastra/memory';
-import type { ImageGenerationPort, VideoGenerationPort } from '@vue-firebase-express/shared';
+import type { ImageGenerationPort, VideoGenerationPort } from '@pyrestack/shared';
 import { getCurrentDateTimeTool } from '../tools/datetime.tool';
 import { createKnowledgeSearchTool, type KnowledgeSearcher } from '../tools/knowledge.tool';
 import { createGenerateImageTool } from '../tools/image.tool';

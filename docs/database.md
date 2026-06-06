@@ -37,8 +37,8 @@ Collection: posts/{postId}/comments
 `BaseDatabase<T>` is an abstract class in `packages/shared/src/db/BaseDatabase.ts`. Extend it to create an entity database class. The only required method is `collectionName()`.
 
 ```ts
-import type { Model } from '@vue-firebase-express/shared';
-import { BaseDatabase } from '@vue-firebase-express/shared';
+import type { Model } from '@pyrestack/shared';
+import { BaseDatabase } from '@pyrestack/shared';
 
 interface Post extends Model {
   title: string;
@@ -75,7 +75,7 @@ class PostDatabase extends BaseDatabase<Post> {
 `ChildDatabase<T, R>` extends `BaseDatabase<T>` for Firestore subcollections. It calls `provider.setParentPath(parentCollection/parentId)` in its constructor so all queries are scoped to the subcollection path.
 
 ```ts
-import { ChildDatabase } from '@vue-firebase-express/shared';
+import { ChildDatabase } from '@pyrestack/shared';
 
 interface Comment extends Model {
   body: string;
@@ -108,12 +108,12 @@ const comment = await db.create({ body: 'Great post!', authorId: uid });
 | SDK | `firebase/firestore` (JS SDK) | `firebase-admin` |
 | Where it runs | Browser only | Server only (Express, Cloud Functions, Bun) |
 | Auth resolution | Reads from `getAuth().currentUser` or `onAuthStateChanged` | Reads from `context.auth.uid` (pre-verified token) |
-| Import | `@vue-firebase-express/shared` | Direct import from `shared/src/providers/AdminClientProvider` — NOT in the shared barrel (avoids bundling `firebase-admin` in the browser) |
+| Import | `@pyrestack/shared` | Direct import from `shared/src/providers/AdminClientProvider` — NOT in the shared barrel (avoids bundling `firebase-admin` in the browser) |
 | Real-time listeners | Yes (`onSnapshot`) | Yes (admin SDK `onSnapshot`) |
 
 ```ts
 // Browser
-import { BrowserClientProvider } from '@vue-firebase-express/shared';
+import { BrowserClientProvider } from '@pyrestack/shared';
 const provider = new BrowserClientProvider();  // uses already-initialized Firebase app
 
 // Server — import directly, not from the barrel
@@ -183,7 +183,7 @@ Supported `where` operators: `==`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `not-in`, `
 
 ```ts
 // packages/app/src/stores/posts.ts
-import { defineArrayCacheStore } from '@vue-firebase-express/shared';
+import { defineArrayCacheStore } from '@pyrestack/shared';
 import { postDb } from '../db/post.db';  // PostDatabase instance
 
 export const usePostStore = defineArrayCacheStore(

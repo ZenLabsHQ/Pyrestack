@@ -1,5 +1,5 @@
 {
-  "name": "@vue-firebase-express/shared",
+  "name": "@pyrestack/shared",
   "version": "0.0.1",
   "private": true,
   "type": "module",

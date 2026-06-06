@@ -13,7 +13,7 @@ import type {
   AiCompletionOptions,
   AiCompletionResult,
   AiStreamChunk,
-} from '@vue-firebase-express/shared';
+} from '@pyrestack/shared';
 
 export interface AnthropicAdapterOptions {
   apiKey: string;

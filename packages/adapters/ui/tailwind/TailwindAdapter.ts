@@ -1,6 +1,6 @@
 // Tailwind CSS is configured via PostCSS, not a Vue plugin.
 // This adapter's value is toTailwindConfig() — merge its output into tailwind.config.js extend.
-import type { UIFrameworkPort, UIPlugin, DesignTokens } from '@vue-firebase-express/shared';
+import type { UIFrameworkPort, UIPlugin, DesignTokens } from '@pyrestack/shared';
 
 export class TailwindAdapter implements UIFrameworkPort {
   createPlugin(_tokens: DesignTokens): UIPlugin {

@@ -65,8 +65,8 @@ Full Vue 3 example:
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { FirebaseStorageAdapter } from '@vue-firebase-express/adapter-firebase-storage';
-import type { UploadTask } from '@vue-firebase-express/shared';
+import { FirebaseStorageAdapter } from '@pyrestack/adapter-firebase-storage';
+import type { UploadTask } from '@pyrestack/shared';
 import { firebaseApp } from '../firebase';  // your initialized FirebaseApp
 
 const storage = new FirebaseStorageAdapter(firebaseApp);

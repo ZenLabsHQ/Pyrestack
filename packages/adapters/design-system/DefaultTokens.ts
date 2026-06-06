@@ -1,4 +1,4 @@
-import type { DesignTokens } from '@vue-firebase-express/shared';
+import type { DesignTokens } from '@pyrestack/shared';
 
 /** Neutral, accessible Material Design-inspired baseline palette. */
 export const DefaultTokens: DesignTokens = {

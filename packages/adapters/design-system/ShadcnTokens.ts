@@ -1,4 +1,4 @@
-import type { DesignTokens } from '@vue-firebase-express/shared';
+import type { DesignTokens } from '@pyrestack/shared';
 
 /** Shadcn/ui-inspired tokens using HSL color format. */
 export const ShadcnTokens: DesignTokens = {

@@ -1,6 +1,6 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import type { ImageGenerationPort } from '@vue-firebase-express/shared';
+import type { ImageGenerationPort } from '@pyrestack/shared';
 
 export function createGenerateImageTool(generator: ImageGenerationPort) {
   return createTool({

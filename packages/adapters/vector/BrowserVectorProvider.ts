@@ -12,7 +12,7 @@
  */
 import type { FirebaseApp } from 'firebase/app';
 import { getFirestore, doc, setDoc } from 'firebase/firestore';
-import type { VectorProviderPort, FindNearestOptions, VectorSearchResult } from '@vue-firebase-express/shared';
+import type { VectorProviderPort, FindNearestOptions, VectorSearchResult } from '@pyrestack/shared';
 
 export class BrowserVectorProvider implements VectorProviderPort {
   private readonly app: FirebaseApp;

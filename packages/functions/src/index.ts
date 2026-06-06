@@ -1,13 +1,13 @@
 import * as admin from 'firebase-admin';
 import { z } from 'zod';
-import { CloudFunctionsAdapter } from '@vue-firebase-express/adapter-cloud-functions';
+import { CloudFunctionsAdapter } from '@pyrestack/adapter-cloud-functions';
 import {
   withErrorHandling,
   requireAdmin,
   withAuth,
   withValidation,
   UserDatabase,
-} from '@vue-firebase-express/shared';
+} from '@pyrestack/shared';
 import { AdminClientProvider } from '../../shared/src/providers/AdminClientProvider';
 import { initSentry, captureError } from '../../shared/src/helpers/sentry';
 

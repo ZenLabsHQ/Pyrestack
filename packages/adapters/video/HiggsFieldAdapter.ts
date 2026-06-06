@@ -10,7 +10,7 @@
  *   1. startJob() → return jobId to the client
  *   2. expose a separate pollJob(jobId) endpoint the client calls
  */
-import type { VideoGenerationPort, VideoGenerationOptions, GeneratedVideo } from '@vue-firebase-express/shared';
+import type { VideoGenerationPort, VideoGenerationOptions, GeneratedVideo } from '@pyrestack/shared';
 
 export type HiggsFieldModel = 'seadream' | 'kling' | 'nano' | 'banana';
 

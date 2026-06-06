@@ -7,7 +7,7 @@ import {
   uploadBytesResumable,
   type FirebaseApp,
 } from 'firebase/storage';
-import type { StoragePort, UploadTask, UploadOptions } from '@vue-firebase-express/shared';
+import type { StoragePort, UploadTask, UploadOptions } from '@pyrestack/shared';
 
 export class FirebaseStorageAdapter implements StoragePort {
   private app: FirebaseApp;

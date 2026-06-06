@@ -3,7 +3,7 @@
 ## Project Structure
 
 ```
-vue-firebase-express/
+pyrestack/
 ├── packages/
 │   ├── app/                          # Main Vue 3 frontend
 │   │   └── src/
@@ -13,24 +13,52 @@ vue-firebase-express/
 │   │       ├── router/index.ts       # Vue Router + auth/profile guards
 │   │       ├── stores/               # App-level Pinia stores
 │   │       └── views/                # Vue page components
+│   │
 │   ├── functions/                    # Cloud Functions backend (default)
-│   │   └── src/index.ts
+│   │   ├── src/index.ts              # registerCallable / registerRoute / registerScheduled
+│   │   └── build.mjs                 # esbuild bundle script
+│   │
+│   ├── vercel/                       # Vercel Serverless backend (alternative)
+│   │   ├── api/index.ts              # Same handler registrations as functions/
+│   │   └── vercel.json               # Catch-all rewrite + 60s function timeout
+│   │
+│   ├── agent/                        # Mastra AI agent workspace
+│   │   └── src/
+│   │       ├── mastra.ts             # createMastraInstance / createMastraFromEnv
+│   │       ├── agents/               # assistant.agent.ts
+│   │       ├── tools/                # datetime, knowledge, image, video tools
+│   │       └── workflows/            # research.workflow.ts
+│   │
 │   ├── shared/                       # Shared models, db classes, stores, ports
 │   │   └── src/
 │   │       ├── models/               # Data model interfaces (extend Model)
-│   │       ├── db/                   # Database classes (BaseDatabase, ChildDatabase)
+│   │       ├── db/                   # BaseDatabase, ChildDatabase, VectorDatabase
 │   │       ├── stores/               # Cache stores (defineCacheStore family)
-│   │       ├── ports/                # Interface definitions (BackendPort, etc.)
-│   │       ├── helpers/              # backend.ts, api.ts, initAdmin.ts
+│   │       ├── ports/                # BackendPort, DatabaseProviderPort, AuthPort,
+│   │       │                         # StoragePort, AiPort, ImageGenerationPort,
+│   │       │                         # VideoGenerationPort, VectorProviderPort, CachePort
+│   │       ├── helpers/              # backend.ts, api.ts, initAdmin.ts, validation.ts
 │   │       └── providers/            # BrowserClientProvider, AdminClientProvider
+│   │
 │   └── adapters/
 │       ├── backend/
 │       │   ├── cloud-functions/      # CloudFunctionsAdapter
-│       │   ├── express/              # ExpressAdapter
-│       │   └── bun/                  # BunAdapter (Hono)
+│       │   ├── express/              # ExpressAdapter (Node + Express + cors)
+│       │   └── bun/                  # BunAdapter (Bun runtime + Hono)
+│       ├── ai/                       # AnthropicAdapter, OpenAIAdapter, GeminiAdapter
+│       │                             # All VLM-capable (text + image input)
+│       ├── image/                    # OpenAIImageAdapter (DALL-E 3/2)
+│       │                             # HiggsFieldImageAdapter (async polling)
+│       │                             # CloudflareImageWorkerAdapter (self-hosted)
+│       ├── video/                    # HiggsFieldAdapter (Seadream/Kling/Nano/Banana)
+│       ├── vector/                   # AdminVectorProvider (server-side search)
+│       │                             # BrowserVectorProvider (write-only)
+│       ├── cache/                    # NativeRedisCacheAdapter, UpstashRedisCacheAdapter
 │       ├── auth/                     # FirebaseAuthAdapter
 │       ├── storage/                  # FirebaseStorageAdapter (browser)
+│       │                             # AdminStorageAdapter (presigned URLs)
 │       └── ui/                       # Vuetify, Tailwind UI adapters
+│
 ├── scripts/
 │   └── scaffold.ts                   # Interactive code generator
 ├── firebase.json
@@ -42,11 +70,18 @@ vue-firebase-express/
 | Path | Purpose |
 |------|---------|
 | `packages/shared/src/models/` | Data model interfaces — all extend `Model` from `models.ts` |
-| `packages/shared/src/db/` | Database classes — all extend `BaseDatabase` or `ChildDatabase` |
+| `packages/shared/src/db/` | Database classes — extend `BaseDatabase` or `ChildDatabase` |
+| `packages/shared/src/ports/` | Port interfaces — one file per capability domain |
 | `packages/shared/src/stores/` | Cache stores built with `defineCacheStore` / `defineArrayCacheStore` / `defineObjectCacheStore` |
+| `packages/adapters/ai/` | Loose `.ts` adapter files (scaffold templates) — no separate build step |
+| `packages/adapters/image/` | Image generation adapter templates |
+| `packages/adapters/video/` | Video generation adapter templates |
+| `packages/adapters/vector/` | Vector search adapter templates |
 | `packages/app/src/views/` | Vue page components (one file per route) |
 | `packages/app/src/stores/` | App-level Pinia stores (auth, notifications) |
-| `packages/app/src/helpers/db/` | Thin wrapper functions that wire `BrowserClientProvider` to a database class |
+| `packages/app/src/helpers/db/` | Thin wrappers that wire `BrowserClientProvider` to a database class |
+
+> **Note on loose adapter files**: The adapters in `packages/adapters/ai/`, `image/`, `video/`, `vector/`, and `cache/` are standalone `.ts` template files — not workspace packages. They have no `package.json` or build step of their own. Import them with relative paths from your `functions/` or `vercel/` package.
 
 ---
 
@@ -65,25 +100,25 @@ yarn scaffold
 
 ```
 packages/admin/
-├── package.json              # @vue-firebase-express/admin
-├── tsconfig.json             # extends @vue/tsconfig/tsconfig.dom.json
+├── package.json              # @pyrestack/admin
+├── tsconfig.json
 ├── vite.config.ts            # aliases: @ → ./src, @shared → ../shared/src
 ├── index.html
-├── env.d.ts                  # ImportMetaEnv type declarations
+├── env.d.ts
 ├── .env.example
 └── src/
-    ├── main.ts               # Bootstrap: Pinia, Firebase auth state, router, UI plugin
+    ├── main.ts
     ├── App.vue
     ├── bootstrap/
-    │   └── setupAdapters.ts  # Creates and configures the UI framework plugin
+    │   └── setupAdapters.ts
     ├── helpers/
-    │   ├── firebase.ts       # Firebase init + emulator wiring
+    │   ├── firebase.ts
     │   └── db/
     │       ├── index.ts      # getClientProvider() → BrowserClientProvider
-    │       └── users.ts      # getUser(), updateUser() wrappers
-    ├── router/index.ts       # Auth guard + profile guard
+    │       └── users.ts
+    ├── router/index.ts
     ├── stores/
-    │   └── auth.ts           # Copied from packages/app
+    │   └── auth.ts
     └── views/
         ├── SignInView.vue
         ├── OnboardingView.vue
@@ -126,7 +161,7 @@ yarn scaffold
 packages/notifications/
 ├── package.json       # firebase-admin, firebase-functions, esbuild
 ├── tsconfig.json
-├── build.mjs          # esbuild bundle script
+├── build.mjs          # esbuild bundle script with @pyrestack/shared alias
 └── src/
     └── index.ts       # CloudFunctionsAdapter with a starter ping callable
 ```
@@ -148,27 +183,9 @@ packages/notifications/
 | `package.json` | Adds workspace, `notifications:dev`, `notifications:build` scripts |
 | `firebase.json` | (Cloud Functions only) Adds `notifications` codebase to `functions[]` |
 
-### Dev workflow after scaffolding
-
-```bash
-yarn install
-
-# Cloud Functions
-yarn notifications:build
-firebase emulators:start --project demo-project
-
-# Express
-yarn notifications:dev           # tsx watch src/index.ts
-
-# Bun
-bun packages/notifications/src/index.ts
-```
-
 ---
 
 ## Adding a New Entity (Firestore Model)
-
-The entity scaffold generates the full stack for a new Firestore collection: model interface, database class, and Pinia cache store.
 
 ```bash
 yarn scaffold
@@ -192,7 +209,7 @@ export interface Post extends Model {
 }
 ```
 
-The `Model` base type provides: `id`, `createdAt`, `createdById`, `createdBy`, `updatedAt`, `updatedById`, `updatedBy`, `isDeleted`, `deletedAt`, `deletedById`, `deletedBy`.
+The `Model` base type provides: `id`, `createdAt`, `createdById`, `updatedAt`, `updatedById`, `isDeleted`, `deletedAt`, `deletedById`.
 
 **`packages/shared/src/db/PostDatabase.ts`**
 ```ts
@@ -222,33 +239,7 @@ export const usePostStore = defineArrayCacheStore<Post>(
 );
 ```
 
-### What gets updated in shared index files
-
-- `packages/shared/src/models/index.ts` — `export type { Post } from './Post';`
-- `packages/shared/src/db/index.ts` — `export { PostDatabase } from './PostDatabase';`
-- `packages/shared/src/stores/index.ts` — `export { usePostStore } from './PostStore';`
-
-### Using the generated database class
-
-```ts
-// Frontend (via BrowserClientProvider)
-import { PostDatabase } from '@shared/db/PostDatabase';
-import { getClientProvider } from '@/helpers/db';
-
-const db = new PostDatabase({ provider: getClientProvider() });
-const post = await db.get('post-id-123');
-const allPosts = await db.list((qb) => qb.where('isDeleted', '==', false));
-
-// Server-side (via AdminClientProvider)
-import { PostDatabase } from '../../shared/src/db/PostDatabase';
-import { AdminClientProvider } from '../../shared/src/providers/AdminClientProvider';
-
-const db = new PostDatabase({
-  provider: new AdminClientProvider({ context: { auth: { uid } } }),
-});
-```
-
-`BaseDatabase` provides out of the box: `get`, `create`, `update`, `delete` (soft), `hardDelete`, `list`, `count`, `watch`, `watchOne`, `increment`.
+`BaseDatabase` provides: `get`, `create`, `update`, `delete` (soft), `hardDelete`, `list`, `count`, `watch`, `watchOne`, `increment`.
 
 ---
 
@@ -260,81 +251,29 @@ For entities that live under a parent document (e.g. `posts/{postId}/comments`),
 yarn scaffold
 # Entity name: comment
 # Fields: body, authorId
-# Collection type: Subcollection (child of another)
+# Collection type: Subcollection
 # Parent entity name: post
-# Firestore collection name: (default: comments)
 ```
-
-### What gets generated
 
 **`packages/shared/src/db/CommentDatabase.ts`**
 ```ts
 import type { Comment } from '../models/Comment';
 import { ChildDatabase } from './ChildDatabase';
-import type { ChildDatabaseOptions } from './ChildDatabase';
 import { PostDatabase } from './PostDatabase';
 
 export class CommentDatabase extends ChildDatabase<Comment, PostDatabase> {
   collectionName(): string { return 'comments'; }
 }
-
-export type CommentDatabaseOptions = ChildDatabaseOptions<PostDatabase>;
 ```
 
-`ChildDatabase` calls `this.provider.setParentPath('posts/<parentId>')` in its constructor, so all queries are automatically scoped to `posts/{postId}/comments`.
-
-### Using a subcollection database class
-
-Always supply `parentId` and `parentDb` when constructing:
-
+Usage:
 ```ts
-const postDb = new PostDatabase({ provider: getClientProvider() });
 const commentDb = new CommentDatabase({
   provider: getClientProvider(),
   parentId: 'post-abc-123',   // Firestore path: posts/post-abc-123/comments
-  parentDb: postDb,
-});
-
-const comments = await commentDb.list();
-await commentDb.create({ body: 'Great post!', authorId: uid });
-```
-
-The Firestore path is automatically: `posts/post-abc-123/comments`.
-
-### Subcollection store pattern
-
-The generated store uses a comment stub — wire it up with the `parentId` before calling:
-
-```ts
-// In a component or Pinia action, build the db scoped to the parent
-const comments = await new CommentDatabase({
-  provider: getClientProvider(),
-  parentId: currentPostId,
   parentDb: new PostDatabase({ provider: getClientProvider() }),
-}).list();
-```
-
-For per-parent caching, use `defineObjectCacheStore` keyed by `parentId`:
-
-```ts
-import { defineObjectCacheStore } from '@shared/stores/cache';
-
-export const useCommentStore = defineObjectCacheStore<Comment[]>(
-  'comments',
-  {},
-  async (postId) => {
-    const db = new CommentDatabase({
-      provider: getClientProvider(),
-      parentId: postId,
-      parentDb: new PostDatabase({ provider: getClientProvider() }),
-    });
-    return db.list();
-  },
-);
-
-// Usage
-const commentStore = useCommentStore();
-const comments = await commentStore.loadAndUpdateCache('post-abc-123');
+});
+const comments = await commentDb.list();
 ```
 
 ---
@@ -345,52 +284,32 @@ const comments = await commentStore.loadAndUpdateCache('post-abc-123');
 yarn scaffold
 # Choose: Switch adapter → Backend package — change runtime adapter
 # Select package: functions
-# Current adapter: cloud-functions
 # Switch to: express | bun
 ```
 
-### What changes vs. what stays the same
-
 | | Changes | Stays the same |
 |-|---------|---------------|
-| `src/index.ts` | Import block (top) + export/start line (bottom) | All `registerCallable` / `registerRoute` / `registerScheduled` calls |
-| `package.json` | Adapter dep, runtime deps (express/cors/hono), devDeps, scripts, `type` | `firebase-admin` dep, TypeScript dep |
+| `src/index.ts` | Import block (top) + export/start line (bottom) | All `registerCallable` / `registerRoute` calls |
+| `package.json` | Adapter dep, runtime deps, devDeps, scripts, `type` | `firebase-admin` dep, TypeScript |
 | `build.mjs` | `format` (`cjs`↔`esm`), `external` list, `alias` map | Entry point, output file |
 | `firebase.json` | `functions[]` codebase entry added/removed | Hosting config |
-
-After switching, run:
-
-```bash
-yarn install
-```
 
 ---
 
 ## Cache Stores (`defineCacheStore` family)
 
-All data stores in `packages/shared/src/stores/` use the cache store factories from `cache.ts`. These provide lazy loading, `localStorage` persistence, and reload policies.
-
 ### `defineCacheStore<T>` — single-value cache
 
 ```ts
-import { defineCacheStore } from '@shared/stores/cache';
-
 export const useSettingsStore = defineCacheStore<AppSettings>(
-  'settings',           // store id + localStorage key
-  defaultSettings,      // initial value
-  async () => db.getSettings(),  // fetch function
-  (data) => !data.initialized,   // isEmpty predicate
+  'settings',
+  defaultSettings,
+  async () => db.getSettings(),
+  (data) => !data.initialized,
 );
-
-const store = useSettingsStore();
-// blocking=true: awaits fresh data (use in router guards)
-// blocking=false (default): returns cached value, refreshes in background
-const settings = await store.loadAndUpdateCache(true);
 ```
 
 ### `defineArrayCacheStore<T>` — array cache
-
-Convenience wrapper with `isEmpty` pre-wired to check `array.length === 0`.
 
 ```ts
 export const usePostStore = defineArrayCacheStore<Post>(
@@ -402,8 +321,6 @@ export const usePostStore = defineArrayCacheStore<Post>(
 
 ### `defineObjectCacheStore<T>` — key-partitioned cache
 
-For per-key caches (e.g. per-user or per-parent entity). The `loadAndUpdateCache` signature takes a `key` as first argument.
-
 ```ts
 export const useUserProfileStore = defineObjectCacheStore<User>(
   'user-profiles',
@@ -413,26 +330,23 @@ export const useUserProfileStore = defineObjectCacheStore<User>(
 
 const store = useUserProfileStore();
 const profile = await store.loadAndUpdateCache('user-123');
-// or: store.getItem('user-123') for synchronous access
 ```
 
 ### Reload policies
 
 | Policy | Behaviour |
 |--------|-----------|
-| `'once'` (default) | Background refresh the first time after app load (`state.finished === false`) |
+| `'once'` (default) | Background refresh the first time after app load |
 | `'never'` | Never background-refresh; return cache as-is |
-| `'always'` | Always background-refresh after returning the cached value |
+| `'always'` | Always background-refresh after returning cached value |
 
 ---
 
 ## Monorepo Workspace Rules
 
-- Every package under `packages/` must be listed in the root `package.json` `workspaces` array. The scaffold does this automatically.
-- TypeScript project references: every package must appear in root `tsconfig.json` `references`. The scaffold does this automatically.
-- Cross-package imports use **workspace aliases**, not relative `../` paths in source:
-  - `@shared/*` → resolves to `../shared/src/*` via `vite.config.ts` and `tsconfig.json` `paths`
-  - `@vue-firebase-express/adapter-*` → resolved by esbuild `alias` in `build.mjs` at build time
+- Every package under `packages/` must be listed in the root `package.json` `workspaces` array.
+- TypeScript project references: every package must appear in root `tsconfig.json` `references`.
+- Cross-package imports use workspace aliases, not relative `../` paths in source.
 
 ### esbuild alias pattern
 
@@ -441,21 +355,21 @@ Because esbuild bundles everything into a single file, package-name imports for 
 ```js
 // packages/functions/build.mjs
 alias: {
-  '@vue-firebase-express/adapter-cloud-functions':
+  '@pyrestack/adapter-cloud-functions':
     resolve(__dirname, '../adapters/backend/cloud-functions/src/CloudFunctionsAdapter.ts'),
-  '@vue-firebase-express/shared':
+  '@pyrestack/shared':
     resolve(__dirname, '../shared/src/index.ts'),
 },
 ```
 
-**Important**: Do not use subpath imports like `@vue-firebase-express/shared/src/helpers/initAdmin` in code that goes through esbuild — the alias maps the package name to a single entry file. Use relative paths instead:
+**Important**: Do not use subpath imports like `@pyrestack/shared/src/helpers/initAdmin` in esbuild-bundled packages — use relative paths instead:
 
 ```ts
-// Correct (relative path, works with esbuild alias)
+// Correct
 import { initAdmin } from '../../shared/src/helpers/initAdmin';
 
-// Wrong (subpath — breaks the alias resolution)
-import { initAdmin } from '@vue-firebase-express/shared/src/helpers/initAdmin';
+// Wrong — breaks esbuild alias resolution
+import { initAdmin } from '@pyrestack/shared/src/helpers/initAdmin';
 ```
 
 ---
@@ -464,65 +378,31 @@ import { initAdmin } from '@vue-firebase-express/shared/src/helpers/initAdmin';
 
 When you scaffold additional frontend packages, `firebase.json` is automatically converted to a multi-site hosting configuration.
 
-### firebase.json after adding `admin` package
-
 ```json
 {
   "hosting": [
     {
       "target": "app",
       "public": "packages/app/dist",
-      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
       "rewrites": [{ "source": "**", "destination": "/index.html" }]
     },
     {
       "target": "admin",
       "public": "packages/admin/dist",
-      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
       "rewrites": [{ "source": "**", "destination": "/index.html" }]
     }
   ]
 }
 ```
 
-### Linking targets to Firebase Hosting sites
-
-Firebase Hosting targets must be linked to actual Firebase Hosting sites:
-
 ```bash
-# Create a new Hosting site in your Firebase project (do this once)
-firebase hosting:sites:create my-project-admin
-
-# Link the target name to the site
+# Link targets to Firebase Hosting sites
+firebase target:apply hosting app   my-project-app
 firebase target:apply hosting admin my-project-admin
-firebase target:apply hosting app my-project-app
-```
 
-### Build and deploy workflow
-
-```bash
-# Build a specific frontend
-yarn build:admin    # yarn workspace @vue-firebase-express/admin build
-
-# Deploy only that target
-firebase deploy --only hosting:admin
-
-# Build and deploy all frontends
-yarn build
-yarn build:admin
+# Build and deploy
+yarn build && yarn build:admin
 firebase deploy --only hosting
-```
-
-### Deployment flow diagram
-
-```mermaid
-graph LR
-    A[yarn build:admin] --> B[packages/admin/dist/]
-    C[yarn build] --> D[packages/app/dist/]
-    B --> E[firebase deploy --only hosting:admin]
-    D --> F[firebase deploy --only hosting:app]
-    E --> G[Firebase Hosting: admin site]
-    F --> H[Firebase Hosting: app site]
 ```
 
 ---

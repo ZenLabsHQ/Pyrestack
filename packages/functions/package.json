@@ -1,5 +1,5 @@
 {
-  "name": "@vue-firebase-express/functions",
+  "name": "@pyrestack/functions",
   "version": "0.0.1",
   "private": true,
   "packageManager": "yarn@4.5.3",

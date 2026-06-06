@@ -11,8 +11,8 @@
  *   4. Platform ADC           — works automatically in Cloud Run, GKE, GCE
  *
  * Example (packages/<name>/src/index.ts):
- *   import { initAdmin } from '@vue-firebase-express/shared/src/helpers/initAdmin';
- *   import { ExpressAdapter } from '@vue-firebase-express/adapter-express';
+ *   import { initAdmin } from '@pyrestack/shared/src/helpers/initAdmin';
+ *   import { ExpressAdapter } from '@pyrestack/adapter-express';
  *
  *   initAdmin();   // must be before any other firebase-admin usage
  *

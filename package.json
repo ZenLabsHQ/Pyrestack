@@ -1,5 +1,5 @@
 {
-  "name": "vue-firebase-express",
+  "name": "pyrestack",
   "version": "0.0.1",
   "packageManager": "yarn@4.5.3",
   "private": true,
@@ -19,14 +19,14 @@
     "packages/adapters/storage"
   ],
   "scripts": {
-    "dev": "yarn workspace @vue-firebase-express/app dev",
-    "build": "yarn workspace @vue-firebase-express/app build",
-    "functions:build": "yarn workspace @vue-firebase-express/functions build",
+    "dev": "yarn workspace @pyrestack/app dev",
+    "build": "yarn workspace @pyrestack/app build",
+    "functions:build": "yarn workspace @pyrestack/functions build",
     "emulators:start": "yarn functions:build && firebase emulators:start --project demo-project",
     "scaffold": "tsx scripts/scaffold.ts",
     "lint": "eslint packages/*/src packages/adapters/*/src --ext .ts,.vue",
-    "test:shared": "yarn workspace @vue-firebase-express/shared test",
-    "agent:type-check": "yarn workspace @vue-firebase-express/agent type-check"
+    "test:shared": "yarn workspace @pyrestack/shared test",
+    "agent:type-check": "yarn workspace @pyrestack/agent type-check"
   },
   "devDependencies": {
     "@vue/eslint-config-prettier": "^10.0.0",

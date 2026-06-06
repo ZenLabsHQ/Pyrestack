@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ApiError, withAuth, requireAdmin, withErrorHandling, validate } from '@vue-firebase-express/shared';
+import { ApiError, withAuth, requireAdmin, withErrorHandling, validate } from '@pyrestack/shared';
 import { makeCtx, makeAuthCtx, makeAdminCtx } from './test/context';
 
 // ── Inline handler functions for testing ──────────────────────────────────────

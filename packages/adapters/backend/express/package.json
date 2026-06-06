@@ -1,11 +1,11 @@
 {
-  "name": "@vue-firebase-express/adapter-express",
+  "name": "@pyrestack/adapter-express",
   "version": "0.0.1",
   "private": true,
   "type": "module",
   "main": "src/ExpressAdapter.ts",
   "peerDependencies": {
-    "@vue-firebase-express/shared": "*",
+    "@pyrestack/shared": "*",
     "cors": "^2.8.5",
     "express": "^4.18.0"
   },

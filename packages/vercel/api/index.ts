@@ -9,14 +9,14 @@
  */
 import * as admin from 'firebase-admin';
 import { z } from 'zod';
-import { ExpressAdapter } from '@vue-firebase-express/adapter-express';
+import { ExpressAdapter } from '@pyrestack/adapter-express';
 import {
   withErrorHandling,
   requireAdmin,
   withAuth,
   withValidation,
   UserDatabase,
-} from '@vue-firebase-express/shared';
+} from '@pyrestack/shared';
 // Server-side only — import via relative path (see CLAUDE.md)
 import { initAdmin } from '../../shared/src/helpers/initAdmin';
 import { AdminClientProvider } from '../../shared/src/providers/AdminClientProvider';

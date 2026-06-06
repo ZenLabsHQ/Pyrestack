@@ -9,8 +9,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `yarn build` — builds packages/app
 - `yarn functions:build` — builds packages/functions for Firebase
 - `firebase emulators:start --project demo-project` — starts local emulators
-- `yarn workspace @vue-firebase-express/shared tsc --noEmit` — type-check shared
-- `yarn workspace @vue-firebase-express/shared vitest run` — run shared tests (if vitest.config.ts exists in shared)
+- `yarn workspace @pyrestack/shared tsc --noEmit` — type-check shared
+- `yarn workspace @pyrestack/shared vitest run` — run shared tests (if vitest.config.ts exists in shared)
 
 ## Architecture (big picture)
 
@@ -31,7 +31,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```ts
 // Use relative paths — esbuild aliases resolve the package name to a single file,
-// so subpath imports like @vue-firebase-express/shared/src/... break the build.
+// so subpath imports like @pyrestack/shared/src/... break the build.
 import { initAdmin } from '../../shared/src/helpers/initAdmin';
 import { AdminClientProvider } from '../../shared/src/providers/AdminClientProvider';
 import { AdminStorageAdapter } from '../adapters/storage/AdminStorageAdapter';

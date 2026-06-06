@@ -1,4 +1,4 @@
-# vue-firebase-express Boilerplate
+# pyrestack Boilerplate
 
 A production-ready, ports-and-adapters scaffold for Vue 3 + Firebase projects. Backend-agnostic and UI-framework-agnostic by design.
 
@@ -25,7 +25,7 @@ async function getUser(id: string) {
 **After (provider pattern):**
 ```typescript
 // ✅ Works in browser (BrowserClientProvider) and server (AdminClientProvider)
-import { UserDatabase } from '@vue-firebase-express/shared';
+import { UserDatabase } from '@pyrestack/shared';
 
 // Browser (app/src/helpers/db/index.ts):
 const provider = new BrowserClientProvider({ app: firebaseApp });
@@ -269,7 +269,73 @@ const { url } = await getUploadUrl({ path: 'avatars/uid.jpg', contentType: 'imag
 await fetch(url, { method: 'PUT', body: file, headers: { 'Content-Type': 'image/jpeg' } });
 ```
 
-## 11. Monorepo Conventions
+## 11. AI Integration Pattern
+
+AI capabilities follow the same ports-and-adapters pattern as everything else. The `AiPort`, `ImageGenerationPort`, and `VideoGenerationPort` are defined in `packages/shared/src/ports/`. Adapters in `packages/adapters/ai/`, `image/`, and `video/` implement them.
+
+**All three AI adapters support VLM (Vision Language Model)** — pass images alongside text:
+```typescript
+const ai = new AnthropicAdapter({ apiKey: process.env.ANTHROPIC_API_KEY! });
+
+const reply = await ai.chat([{
+  role: 'user',
+  content: [
+    { type: 'image', image: 'https://example.com/chart.png' },
+    { type: 'text', text: 'Explain this chart.' },
+  ],
+}]);
+```
+
+Images can be passed as HTTP URLs, base64 strings, or `Uint8Array` bytes — the adapter handles the SDK-specific encoding internally.
+
+**Image generation** — three adapters covering different trade-offs:
+
+| Adapter | API | Cost | Latency | Notes |
+|---|---|---|---|---|
+| `OpenAIImageAdapter` | DALL-E 3/2 | Pay-per-image | ~5–15s | Returns URL |
+| `HiggsFieldImageAdapter` | Higgsfield | Pay-per-image | ~5–30s | Async polling; also supports `startJob()`/`pollJob()` |
+| `CloudflareImageWorkerAdapter` | Self-hosted CF Worker | Free (CF Workers free tier) | ~2–10s | Always returns base64 PNG, no URL |
+
+**Cloudflare Image Worker** is a self-hosted proxy to Cloudflare Workers AI — deploy your own instance from [dotusmanali/Cloudflare-Image-Worker](https://github.com/dotusmanali/Cloudflare-Image-Worker). No external API costs beyond Cloudflare's generous free tier.
+
+**Video generation** — Higgsfield supports four models with different style/quality trade-offs:
+
+| Model | Style | Duration |
+|---|---|---|
+| `seadream` | Cinematic, dreamlike | 3–6s |
+| `kling` | Realistic | 5–10s |
+| `nano` | Fast, lightweight | 3–5s |
+| `banana` | Stylized/animated | 3–6s |
+
+**The Mastra agent** (`packages/agent`) wires all of this together into a conversational assistant. When `imageGenerator` or `videoGenerator` is provided to `createMastraInstance`, the agent gains `generateImage` and `generateVideo` tools automatically — no prompt engineering needed. See [`packages/agent/README.md`](packages/agent/README.md) for full setup.
+
+## 12. Vercel Deployment Pattern
+
+The `packages/vercel` package is a Vercel Serverless deployment of the same Express backend. It is the exact same handler code as `packages/functions` — only the adapter initialization and export differ.
+
+**What stays identical:**
+- All `registerCallable()` / `registerRoute()` / `registerScheduled()` calls
+- Business logic, auth middleware, DB access
+
+**What changes vs Cloud Functions:**
+
+| | Cloud Functions | Vercel |
+|---|---|---|
+| firebase-admin init | `admin.initializeApp()` (ADC automatic) | `initAdmin()` (reads `SERVICE_ACCOUNT_JSON`) |
+| Export | `export = adapter.getExports()` | `export default adapter.getApp()` |
+| Routing | Firebase SDK handles routing | `vercel.json` catch-all rewrite |
+| Scheduling | Cloud Scheduler (automatic) | Vercel Cron Jobs (manual config in `vercel.json`) |
+
+**Monorepo Vercel setup** — you need two Vercel projects from the same GitHub repo:
+
+| Project | Root Directory | Purpose |
+|---|---|---|
+| `your-app` | `packages/app` | Vue frontend |
+| `your-api` | `packages/vercel` | Backend API |
+
+Vercel detects the monorepo automatically and installs dependencies from the workspace root. See [`packages/vercel/README.md`](packages/vercel/README.md) for the complete deployment guide.
+
+## 13. Monorepo Conventions
 
 All packages live in the root Yarn workspace. Cross-package imports use esbuild aliases at build time — never relative paths that cross package boundaries (except for server-only submodules like `AdminClientProvider` and `initAdmin`).
 
@@ -278,14 +344,16 @@ All packages live in the root Yarn workspace. Cross-package imports use esbuild 
 | `shared` | ESM library | Depended on by all packages |
 | `app` | ESM SPA | Vite build, imports via `@shared/*` alias |
 | `functions` | CommonJS | Node 22, firebase-admin, esbuild bundle |
-| `adapters/*` | ESM | Peer deps only; resolved directly at build time |
+| `vercel` | ESM | `moduleResolution: bundler` in tsconfig; Vercel handles bundling |
+| `adapters/backend/*` | ESM workspace packages | Formal `package.json`, type-checked |
+| `adapters/ai|image|video|vector|cache/*` | ESM template files | Loose `.ts` files, import via relative path |
 
 **esbuild alias pattern** (in each package's `build.mjs`):
 ```js
 alias: {
-  '@vue-firebase-express/shared': resolve(__dirname, '../shared/src/index.ts'),
-  '@vue-firebase-express/adapter-cloud-functions': resolve(__dirname, '../adapters/backend/cloud-functions/src/CloudFunctionsAdapter.ts'),
+  '@pyrestack/shared': resolve(__dirname, '../shared/src/index.ts'),
+  '@pyrestack/adapter-cloud-functions': resolve(__dirname, '../adapters/backend/cloud-functions/src/CloudFunctionsAdapter.ts'),
 }
 ```
 
-This means subpath imports like `@vue-firebase-express/shared/src/providers/AdminClientProvider` break esbuild (it tries to append the suffix to the resolved file path). Use a relative path instead: `../../shared/src/providers/AdminClientProvider`.
+This means subpath imports like `@pyrestack/shared/src/providers/AdminClientProvider` break esbuild (it tries to append the suffix to the resolved file path). Use a relative path instead: `../../shared/src/providers/AdminClientProvider`.

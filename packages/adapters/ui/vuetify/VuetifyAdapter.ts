@@ -1,4 +1,4 @@
-import type { UIFrameworkPort, UIPlugin, DesignTokens } from '@vue-firebase-express/shared';
+import type { UIFrameworkPort, UIPlugin, DesignTokens } from '@pyrestack/shared';
 
 /**
  * Vuetify 3 adapter for UIFrameworkPort.

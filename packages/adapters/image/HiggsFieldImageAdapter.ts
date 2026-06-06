@@ -10,7 +10,7 @@
  *   const jobId = await adapter.startJob(prompt, options);  // submit and return fast
  *   const images = await adapter.pollJob(jobId);            // call from a second endpoint
  */
-import type { ImageGenerationPort, ImageGenerationOptions, GeneratedImage } from '@vue-firebase-express/shared';
+import type { ImageGenerationPort, ImageGenerationOptions, GeneratedImage } from '@pyrestack/shared';
 
 export interface HiggsFieldImageAdapterOptions {
   apiKey: string;

@@ -1,4 +1,4 @@
-import type { CallableContext } from '@vue-firebase-express/shared';
+import type { CallableContext } from '@pyrestack/shared';
 
 /** Build a mock CallableContext for unit tests */
 export function makeCtx(overrides?: Partial<CallableContext>): CallableContext {

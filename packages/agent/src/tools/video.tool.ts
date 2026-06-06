@@ -1,6 +1,6 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import type { VideoGenerationPort } from '@vue-firebase-express/shared';
+import type { VideoGenerationPort } from '@pyrestack/shared';
 
 export function createGenerateVideoTool(generator: VideoGenerationPort) {
   return createTool({

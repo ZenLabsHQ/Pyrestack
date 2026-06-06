@@ -21,7 +21,7 @@
  * Note: the worker always returns base64-encoded PNG (b64_json).
  * GeneratedImage.b64 is always populated; .url is never set.
  */
-import type { ImageGenerationPort, ImageGenerationOptions, GeneratedImage } from '@vue-firebase-express/shared';
+import type { ImageGenerationPort, ImageGenerationOptions, GeneratedImage } from '@pyrestack/shared';
 
 export interface CloudflareImageWorkerAdapterOptions {
   /**

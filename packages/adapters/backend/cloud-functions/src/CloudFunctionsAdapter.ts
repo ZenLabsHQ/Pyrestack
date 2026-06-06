@@ -10,8 +10,8 @@ import type {
   CallableHandler,
   ScheduledHandler,
   HttpMethod,
-} from '@vue-firebase-express/shared';
-import { logger } from '@vue-firebase-express/shared';
+} from '@pyrestack/shared';
+import { logger } from '@pyrestack/shared';
 
 export interface ErrorContext {
   callable?: string;

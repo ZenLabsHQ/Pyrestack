@@ -1,11 +1,11 @@
 {
-  "name": "@vue-firebase-express/adapter-design-system",
+  "name": "@pyrestack/adapter-design-system",
   "version": "0.0.1",
   "private": true,
   "type": "module",
   "main": "index.ts",
   "peerDependencies": {
-    "@vue-firebase-express/shared": "*"
+    "@pyrestack/shared": "*"
   },
   "devDependencies": {
     "typescript": "5.4.2"

@@ -1,4 +1,4 @@
-import type { AdminStoragePort } from '@vue-firebase-express/shared';
+import type { AdminStoragePort } from '@pyrestack/shared';
 
 // firebase-admin is a peer dep — loaded at runtime only on the server
 // eslint-disable-next-line @typescript-eslint/no-require-imports

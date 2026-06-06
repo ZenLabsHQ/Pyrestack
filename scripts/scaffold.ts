@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * vue-firebase-express — Package Scaffold
+ * pyrestack — Package Scaffold
  *
  * Generates new packages inside the current project.
  * Run: yarn scaffold
@@ -1650,7 +1650,7 @@ ${storeReadFromDb}
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 async function main() {
-  console.log('\n🔧  vue-firebase-express scaffold\n');
+  console.log('\n🔧  pyrestack scaffold\n');
 
   const ACTIONS = [
     'Frontend package  — new Vue app (vuetify / vuetify+tailwind / tailwind)',

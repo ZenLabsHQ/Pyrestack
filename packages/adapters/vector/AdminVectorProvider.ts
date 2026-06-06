@@ -10,7 +10,7 @@
  *
  * Dimension must match the model used (OpenAI text-embedding-3-small = 1536, Gemini = 768).
  */
-import type { VectorProviderPort, FindNearestOptions, VectorSearchResult } from '@vue-firebase-express/shared';
+import type { VectorProviderPort, FindNearestOptions, VectorSearchResult } from '@pyrestack/shared';
 
 export class AdminVectorProvider implements VectorProviderPort {
   async findNearest(

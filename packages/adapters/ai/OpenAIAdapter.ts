@@ -14,7 +14,7 @@ import type {
   AiStreamChunk,
   EmbeddingPort,
   EmbeddingOptions,
-} from '@vue-firebase-express/shared';
+} from '@pyrestack/shared';
 
 export interface OpenAIAdapterOptions {
   apiKey: string;

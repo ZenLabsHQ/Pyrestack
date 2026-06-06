@@ -1,30 +1,30 @@
 # Backend Guide
 
-## The Three Backend Runtimes
+## The Four Backend Runtimes
 
-All three adapters implement the same `BackendPort` interface from `packages/shared`. Your registered callables, routes, and scheduled handlers are identical across runtimes — only the top and bottom of `src/index.ts` and the `package.json` dependencies change.
+All adapters implement the same `BackendPort` interface from `packages/shared`. Your registered callables, routes, and scheduled handlers are **identical** across runtimes — only the top and bottom of `src/index.ts` and the `package.json` dependencies change.
 
 ```
-┌──────────────────────────────────────────────────┐
-│              packages/functions/src/index.ts      │
-│                                                  │
-│  registerCallable / registerRoute / registerScheduled  │
-│                                                  │
-│  ┌────────────────┐  ┌────────────┐  ┌────────┐  │
-│  │CloudFunctions  │  │ Express    │  │  Bun   │  │
-│  │ Adapter        │  │ Adapter    │  │ Adapter│  │
-│  └────────────────┘  └────────────┘  └────────┘  │
-└──────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│         packages/functions/src/index.ts  (or vercel/api)     │
+│                                                              │
+│       registerCallable / registerRoute / registerScheduled   │
+│                                                              │
+│  ┌──────────────┐  ┌──────────┐  ┌──────┐  ┌────────────┐  │
+│  │CloudFunctions│  │ Express  │  │ Bun  │  │  Vercel    │  │
+│  │  Adapter     │  │ Adapter  │  │Adapt.│  │ (Express)  │  │
+│  └──────────────┘  └──────────┘  └──────┘  └────────────┘  │
+└──────────────────────────────────────────────────────────────┘
 ```
 
 ### Cloud Functions (default)
 
-**When to choose it**: No servers to manage, zero infrastructure, automatic scaling. Cold starts apply (typically 1–3 s for the first invocation after idle). Firebase deploy workflow: `firebase deploy --only functions`.
+**When to choose it**: No servers to manage, zero infrastructure, automatic scaling. Cold starts apply (typically 1–3s for the first invocation after idle). Firebase deploy workflow: `firebase deploy --only functions`.
 
 ```ts
 // packages/functions/src/index.ts — top
 import * as admin from 'firebase-admin';
-import { CloudFunctionsAdapter } from '@vue-firebase-express/adapter-cloud-functions';
+import { CloudFunctionsAdapter } from '@pyrestack/adapter-cloud-functions';
 
 admin.initializeApp();  // ADC credentials automatic in Cloud Functions runtime
 const adapter = new CloudFunctionsAdapter({ region: 'us-central1' });
@@ -37,12 +37,12 @@ export = adapter.getExports();
 
 ### Express (Node 22 server)
 
-**When to choose it**: Need full control over the server, persistent connections, middleware, or a hosting platform like Railway, Render, or a VPS. Requires a service account credential (see below). Handles warm requests with no cold starts once running.
+**When to choose it**: Full control over the server, persistent connections, middleware, or a hosting platform like Railway, Render, or a VPS. Requires a service account credential. Handles warm requests with no cold starts once running.
 
 ```ts
 // packages/functions/src/index.ts — top
 import * as admin from 'firebase-admin';
-import { ExpressAdapter } from '@vue-firebase-express/adapter-express';
+import { ExpressAdapter } from '@pyrestack/adapter-express';
 import { initAdmin } from '../../shared/src/helpers/initAdmin';
 
 initAdmin();  // reads SERVICE_ACCOUNT_JSON / SERVICE_ACCOUNT_PATH / ADC
@@ -60,12 +60,12 @@ Dev command: `tsx watch src/index.ts`
 
 ### Bun/Hono
 
-**When to choose it**: Same use cases as Express (long-lived server, external hosting) but with the Bun runtime. Faster startup than Node, TypeScript runs natively without a compile step, uses Hono as the HTTP framework under the hood.
+**When to choose it**: Same use cases as Express (long-lived server, external hosting) but with the Bun runtime. Faster startup than Node, TypeScript runs natively without a compile step.
 
 ```ts
 // packages/functions/src/index.ts — top
 import * as admin from 'firebase-admin';
-import { BunAdapter } from '@vue-firebase-express/adapter-bun';
+import { BunAdapter } from '@pyrestack/adapter-bun';
 import { initAdmin } from '../../shared/src/helpers/initAdmin';
 
 initAdmin();
@@ -81,13 +81,61 @@ void adapter.start(parseInt(process.env.PORT ?? '8080'));
 
 Dev command: `bun --watch src/index.ts`
 
+### Vercel Serverless (`packages/vercel`)
+
+**When to choose it**: Free hosting with zero server management. Same as Cloud Functions deployment model but on Vercel's infrastructure — useful when you want Vercel's global CDN for both the frontend and backend. Max 60s per request (300s on Pro). Uses the same `ExpressAdapter` under the hood.
+
+```ts
+// packages/vercel/api/index.ts
+import * as admin from 'firebase-admin';
+import { ExpressAdapter } from '@pyrestack/adapter-express';
+import { initAdmin } from '../../shared/src/helpers/initAdmin';
+
+initAdmin();  // reads SERVICE_ACCOUNT_JSON from Vercel env vars
+const adapter = new ExpressAdapter({
+  cors: { origin: process.env.CORS_ORIGIN },
+  verifyToken: (token) => admin.auth().verifyIdToken(token),
+});
+
+// ... register callables/routes — identical to functions/src/index.ts ...
+
+export default adapter.getApp();  // Vercel expects a Node.js http.Handler
+```
+
+The `getApp()` method returns the underlying Express app for Vercel's serverless runtime. See [`packages/vercel/README.md`](../packages/vercel/README.md) for the full deployment guide.
+
+**Timeout limits:**
+
+| Platform | Max duration |
+|---|---|
+| Vercel Hobby | 60 seconds |
+| Vercel Pro | 300 seconds |
+| Firebase Cloud Functions | 540 seconds (9 min) |
+| Express/Bun (self-hosted) | No limit |
+
+For AI/video workloads that exceed the timeout, use the `startJob()`/`pollJob()` two-step pattern so each HTTP request completes in seconds.
+
+---
+
+## Choosing a Runtime
+
+| | Cloud Functions | Vercel | Express | Bun |
+|---|---|---|---|---|
+| **Cost** | Pay-per-use (free tier) | Free hobby | ~$5/mo | ~$3/mo |
+| **Cold starts** | Yes | Yes | No | No |
+| **Max request duration** | 540s | 60s / 300s | Unlimited | Unlimited |
+| **Deploy** | `firebase deploy` | `vercel --prod` | Docker/Railway | Fly.io/VPS |
+| **Dev** | `firebase emulators:start` | `vercel dev` | `tsx watch` | `bun --watch` |
+| **Auth init** | Automatic (ADC) | `initAdmin()` | `initAdmin()` | `initAdmin()` |
+| **Best for** | Firebase-first projects | Frontend + backend on Vercel | Full server control | Fast startup |
+
 ---
 
 ## Registering Backend Operations
 
 ### `registerCallable(name, handler)` — standard pattern
 
-Use this for **all** application operations: create, read, update, delete. Always `POST` under the hood. The callable name carries the intent — no HTTP verbs needed.
+Use this for **all** application operations: create, read, update, delete. Always POST under the hood.
 
 ```ts
 // Public — no auth
@@ -103,38 +151,30 @@ adapter.registerCallable('getProfile', (_data, ctx) =>
   }),
 );
 
-// Create
-adapter.registerCallable('createPost', (data: { title: string; body: string }, ctx) =>
-  withAuth(ctx, async (uid) => {
-    const ref = admin.firestore().collection('posts').doc();
-    await ref.set({ id: ref.id, title: data.title, body: data.body, authorId: uid, createdAt: new Date() });
-    return { id: ref.id };
-  }),
-);
+// With Zod validation
+import { z } from 'zod';
+import { withValidation } from '@pyrestack/shared';
 
-// Update
-adapter.registerCallable('updatePost', (data: { postId: string; title?: string }, ctx) =>
-  withAuth(ctx, async (uid) => {
-    const ref = admin.firestore().collection('posts').doc(data.postId);
-    await ref.update({ ...(data.title && { title: data.title }), updatedAt: new Date() });
-    return { ok: true };
-  }),
-);
+const CreatePostSchema = z.object({ title: z.string().min(1), body: z.string() });
 
-// Delete
-adapter.registerCallable('deletePost', (data: { postId: string }, ctx) =>
-  withAuth(ctx, async (uid) => {
-    await admin.firestore().collection('posts').doc(data.postId).delete();
-    return { ok: true };
-  }),
+adapter.registerCallable(
+  'createPost',
+  withValidation(CreatePostSchema, (data, ctx) =>
+    withAuth(ctx, async (uid) => {
+      // data is fully typed and validated
+      const ref = admin.firestore().collection('posts').doc();
+      await ref.set({ id: ref.id, ...data, authorId: uid, createdAt: new Date() });
+      return { id: ref.id };
+    }),
+  ),
 );
 ```
 
-In Express and Bun adapters, callables are mounted at `POST /__callable/<name>` and expect a `{ data: ... }` request body.
+In Express, Bun, and Vercel adapters, callables are mounted at `POST /__callable/<name>` and expect a `{ data: ... }` request body.
 
 ### `registerRoute(method, path, handler)` — raw HTTP only
 
-Use only for webhooks (Stripe, GitHub), file upload endpoints, or any endpoint that needs specific HTTP verbs or status codes (`204`, `302`, etc.). Auth is **not** automatic — check `req.headers['authorization']` yourself.
+Use only for webhooks (Stripe, GitHub), file upload endpoints, or endpoints that need specific HTTP verbs or status codes.
 
 ```ts
 adapter.registerRoute('GET', '/health', async (_req, res) => {
@@ -144,37 +184,28 @@ adapter.registerRoute('GET', '/health', async (_req, res) => {
 adapter.registerRoute('POST', '/webhooks/stripe', async (req, res) => {
   const sig = req.headers['stripe-signature'];
   if (!sig) { res.status(400).json({ error: 'missing signature' }); return; }
-  // verify Stripe signature, handle event
   res.json({ received: true });
-});
-```
-
-Path parameters work as normal:
-
-```ts
-adapter.registerRoute('GET', '/files/:fileId', async (req, res) => {
-  const { fileId } = req.params;
-  res.json({ fileId });
 });
 ```
 
 ### `registerScheduled(name, cronExpr, handler)` — scheduled jobs
 
-- **Cloud Functions**: triggers via Cloud Scheduler automatically using the cron expression.
-- **Express / Bun**: exposes `GET /__scheduled/<name>`. Call it from GitHub Actions, Cloud Scheduler (as an HTTP target), or any external cron service.
+- **Cloud Functions**: triggers via Cloud Scheduler automatically.
+- **Express / Bun / Vercel**: exposes `GET /__scheduled/<name>`. Call from a Vercel Cron Job, GitHub Actions, or any external cron service.
 
 ```ts
 adapter.registerScheduled('dailyCleanup', 'every 24 hours', async (_event) => {
-  console.log('[dailyCleanup] running');
   // archive old records, send digest emails, etc.
 });
 ```
 
-Express/Bun emit a warning at startup:
-
-```
-[ExpressAdapter] "dailyCleanup" scheduled as "every 24 hours".
-Call GET /__scheduled/dailyCleanup from an external cron service.
+Vercel cron configuration (`vercel.json`):
+```json
+{
+  "crons": [
+    { "path": "/__scheduled/dailyCleanup", "schedule": "0 0 * * *" }
+  ]
+}
 ```
 
 ---
@@ -196,17 +227,14 @@ adapter.registerCallable('getProfile', (_data, ctx) =>
 );
 ```
 
-**Flow**: verifies `ctx.auth` is set → calls `fn(uid)` → catches `ApiError` and returns `{ code, message }` instead of throwing.
-
 ### `requireAuth(context)` — assertion guard
 
-Throws `ApiError(401)` if `context.auth` is not set. Used when you need to access the full token after verifying auth:
+Throws `ApiError(401)` if `context.auth` is not set.
 
 ```ts
 adapter.registerCallable('adminAction', (_data, ctx) =>
   withErrorHandling(async () => {
     requireAuth(ctx);
-    // ctx.auth.uid and ctx.auth.token are now typed as non-null
     return doSomething(ctx.auth.uid);
   }),
 );
@@ -214,26 +242,14 @@ adapter.registerCallable('adminAction', (_data, ctx) =>
 
 ### `requireAdmin(context)` — admin check
 
-Calls `requireAuth` first, then throws `ApiError(403)` if `context.auth.token.admin !== true`. The `admin` claim must be set on the Firebase ID token via the Admin SDK (`admin.auth().setCustomUserClaims(uid, { admin: true })`).
+Throws `ApiError(403)` if `context.auth.token.admin !== true`.
 
 ```ts
 adapter.registerCallable('approveUser', (data: { userId: string }, ctx) =>
   withErrorHandling(async () => {
-    requireAdmin(ctx);  // throws ApiError(403) if not admin
+    requireAdmin(ctx);
     await admin.firestore().collection('users').doc(data.userId).update({ approved: true });
     return { ok: true };
-  }),
-);
-```
-
-### `withErrorHandling(fn)` — standalone error wrapper
-
-Wraps any async function. Catches `ApiError` instances and returns `{ code, message }` as a plain object rather than throwing. Any other error propagates normally.
-
-```ts
-adapter.registerCallable('myOp', (_data, ctx) =>
-  withErrorHandling(async () => {
-    // ... your logic
   }),
 );
 ```
@@ -249,9 +265,36 @@ adapter.registerCallable('myOp', (_data, ctx) =>
 
 ---
 
-## `ApiError` and Error Flow
+## Input Validation (`withValidation`)
 
-`ApiError` is defined in `packages/shared/src/models/ApiError.ts`.
+`withValidation` wraps a callable handler with Zod schema validation. Works with Zod v3 and v4.
+
+```ts
+import { z } from 'zod';
+import { withValidation } from '@pyrestack/shared';
+
+const UpdateUserSchema = z.object({
+  name: z.string().min(2).max(50),
+  bio: z.string().max(200).optional(),
+});
+
+adapter.registerCallable(
+  'updateUser',
+  withValidation(UpdateUserSchema, (data, ctx) =>
+    withAuth(ctx, async (uid) => {
+      // data: { name: string; bio?: string } — already validated
+      await admin.firestore().collection('users').doc(uid).update(data);
+      return { ok: true };
+    }),
+  ),
+);
+```
+
+On validation failure, the handler returns `{ code: 422, message: 'Validation failed', details: ['name: too short'] }` without executing the handler body.
+
+---
+
+## `ApiError` and Error Flow
 
 ```ts
 export class ApiError extends Error {
@@ -261,48 +304,25 @@ export class ApiError extends Error {
 }
 
 export const ErrorCode = {
-  UNAUTHORIZED: 401,
-  FORBIDDEN:    403,
-  NOT_FOUND:    404,
-  CONFLICT:     409,
+  UNAUTHORIZED:  401,
+  FORBIDDEN:     403,
+  NOT_FOUND:     404,
+  CONFLICT:      409,
   UNPROCESSABLE: 422,
-  INTERNAL:     500,
-  USER_NOT_FOUND: 4001,
+  INTERNAL:      500,
 } as const;
 ```
 
-### Server-side flow
-
+**Server-side flow:**
 ```
 handler throws ApiError(404, 'Post not found')
   → caught by withErrorHandling
   → returned as { code: 404, message: 'Post not found' }
-  → ExpressAdapter/BunAdapter serialises as HTTP 404 { error: { code, message } }
+  → Express/Bun/Vercel adapter serialises as HTTP 404 { error: { code, message } }
 ```
 
-For Cloud Functions, `withErrorHandling` returns the error object as the callable result (no HTTP error), and the frontend detects it by checking for `code` and `message` fields.
-
-### Frontend propagation
-
-`createCaller` (in `packages/shared/src/helpers/api.ts`) re-throws as a new `ApiError` instance on the client:
-
+**Frontend propagation** — `createCaller` re-throws as an `ApiError` instance:
 ```ts
-// cloud-functions mode — detects error shape in result.data
-if (raw !== null && typeof raw === 'object' && 'code' in raw && 'message' in raw) {
-  throw new ApiError(raw.code as number, raw.message as string);
-}
-
-// express/bun mode — detects HTTP error or json.error
-if (!response.ok || json.error) {
-  throw new ApiError(response.status, json.error?.message ?? 'Request failed');
-}
-```
-
-In Vue components or Pinia stores, catch `ApiError` by checking `instanceof`:
-
-```ts
-import { ApiError } from '@shared/models/ApiError';
-
 try {
   await updatePost({ postId: '123', title: 'New title' });
 } catch (e) {
@@ -314,28 +334,25 @@ try {
 
 ---
 
-## Service Account for Express and Bun
+## Service Account for Express, Bun, and Vercel
 
-`initAdmin()` (in `packages/shared/src/helpers/initAdmin.ts`) handles Firebase Admin SDK initialisation for Express/Bun environments. Call it once before any `firebase-admin` usage.
+`initAdmin()` handles Firebase Admin SDK initialisation. Call it once before any `firebase-admin` usage.
 
 **Credential resolution order:**
+1. `SERVICE_ACCOUNT_JSON` — inline JSON string (recommended for secrets managers, Vercel env vars)
+2. `SERVICE_ACCOUNT_PATH` — file path to a service account JSON file
+3. `GOOGLE_APPLICATION_CREDENTIALS` — ADC standard var
+4. Platform ADC — automatic on Cloud Run, GKE, GCE
 
-1. `SERVICE_ACCOUNT_JSON` env var — inline JSON string (recommended for Docker / secrets managers)
-2. `SERVICE_ACCOUNT_PATH` env var — file path to a service account JSON file
-3. `GOOGLE_APPLICATION_CREDENTIALS` env var — picked up automatically by ADC
-4. Platform ADC — works automatically on Cloud Run, GKE, GCE (no config needed)
+```bash
+# Vercel — paste the full JSON from Firebase Console → Project Settings → Service Accounts
+SERVICE_ACCOUNT_JSON='{"type":"service_account","project_id":"..."}'
 
-```ts
-// In packages/<name>/src/index.ts
-import { initAdmin } from '../../shared/src/helpers/initAdmin';
-
-initAdmin();  // must be called before new admin.auth() / admin.firestore()
-
-// Optional: pass storage bucket or custom database URL
-initAdmin({ storageBucket: 'my-project.appspot.com' });
+# Railway / Render — file path works too
+SERVICE_ACCOUNT_PATH=/run/secrets/firebase-sa.json
 ```
 
-**Important**: `initAdmin` and `AdminClientProvider` are intentionally **not** exported from the shared package's main `index.ts` barrel. Always import them directly with relative paths to avoid bundling `firebase-admin` into browser builds:
+**Important**: `initAdmin` and `AdminClientProvider` are intentionally **not** exported from the shared package's main barrel. Import them directly with relative paths:
 
 ```ts
 import { initAdmin } from '../../shared/src/helpers/initAdmin';
@@ -358,50 +375,26 @@ Files modified by the scaffold:
 | File | What changes |
 |------|-------------|
 | `packages/<name>/src/index.ts` | Top import block + bottom export/start line |
-| `packages/<name>/package.json` | Dependencies (express/cors/hono), devDependencies, scripts, `type` field (`commonjs` ↔ `module`) |
-| `packages/<name>/build.mjs` | esbuild `format` (`cjs` ↔ `esm`), `external` list, `alias` map |
+| `packages/<name>/package.json` | Dependencies, devDependencies, scripts, `type` field |
+| `packages/<name>/build.mjs` | esbuild `format`, `external` list, `alias` map |
 | `firebase.json` | Adds or removes the codebase entry from `functions[]` |
 
-The registered callables, routes, and scheduled functions in the **middle section** of `index.ts` are preserved unchanged.
-
-After switching:
-
-```bash
-yarn install
-yarn <package-name>:build   # or: bun --watch src/index.ts for Bun dev
-```
+The registered callables, routes, and scheduled functions in the **middle section** are preserved unchanged.
 
 ---
 
 ## Frontend API Client
 
-The frontend calls backend functions through typed callers created by `createCaller`.
-
-### Setup (`packages/app/src/helpers/api.ts`)
-
 ```ts
+// packages/app/src/helpers/api.ts
 import { createCaller, apiConfigFromEnv } from '@shared/helpers/api';
 import type { User } from '@shared/models/User';
 
-// Reads VITE_BACKEND, VITE_BACKEND_URL, VITE_BACKEND_REGION from .env.local
-const config = apiConfigFromEnv(import.meta.env);
+const config = apiConfigFromEnv(import.meta.env);  // reads VITE_BACKEND, VITE_BACKEND_URL, etc.
 
 export const ping       = createCaller<void, { pong: boolean }>('ping', config);
 export const getProfile = createCaller<void, User>('getProfile', config);
 export const updateUser = createCaller<{ id: string; name: string }, User>('updateUser', config);
-export const deletePost = createCaller<{ postId: string }, void>('deletePost', config);
-```
-
-### `apiConfigFromEnv(env)`
-
-Builds an `ApiClientConfig` from Vite env vars:
-
-```ts
-interface ApiClientConfig {
-  mode: 'cloud-functions' | 'express' | 'bun';
-  region?: string;   // default: 'us-central1'
-  baseUrl?: string;  // required for express/bun
-}
 ```
 
 `.env.local` for Cloud Functions:
@@ -410,34 +403,10 @@ VITE_BACKEND=cloud-functions
 VITE_BACKEND_REGION=us-central1
 ```
 
-`.env.local` for Express or Bun:
+`.env.local` for Express, Bun, or Vercel:
 ```
 VITE_BACKEND=express
-VITE_BACKEND_URL=http://localhost:8080
+VITE_BACKEND_URL=http://localhost:8080   # or your Vercel URL in production
 ```
 
-### Auth is automatic
-
-- **`cloud-functions` mode**: Firebase SDK (`httpsCallable`) attaches the ID token automatically.
-- **`express` / `bun` mode**: `createCaller` calls `getAuth().currentUser.getIdToken()` and attaches `Authorization: Bearer <token>` to every request.
-
-No manual token handling is needed in the Vue component layer.
-
-### Calling from a Vue component or Pinia store
-
-```ts
-import { getProfile, updateUser } from '@/helpers/api';
-import { ApiError } from '@shared/models/ApiError';
-
-// In a Pinia store action:
-async function loadProfile() {
-  try {
-    const user = await getProfile();
-    this.user = user;
-  } catch (e) {
-    if (e instanceof ApiError) {
-      console.error(`[${e.code}] ${e.message}`);
-    }
-  }
-}
-```
+Auth token attachment is automatic — no manual `Authorization` header management needed.

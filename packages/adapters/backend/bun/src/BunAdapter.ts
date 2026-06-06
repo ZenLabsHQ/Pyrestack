@@ -12,8 +12,8 @@ import type {
   CallableHandler,
   ScheduledHandler,
   HttpMethod,
-} from '@vue-firebase-express/shared';
-import { ApiError, logger } from '@vue-firebase-express/shared';
+} from '@pyrestack/shared';
+import { ApiError, logger } from '@pyrestack/shared';
 
 declare const Bun: {
   serve(options: { port: number; fetch: (req: Request) => Response | Promise<Response> }): { port: number };

@@ -1,4 +1,4 @@
-import type { DesignTokens } from '@vue-firebase-express/shared';
+import type { DesignTokens } from '@pyrestack/shared';
 
 /** Maps DesignTokens to tailwind.config.js `theme.extend` shape. */
 export function toTailwindConfig(tokens: DesignTokens): Record<string, unknown> {

@@ -1,4 +1,4 @@
-# @vue-firebase-express/adapter-cloud-functions
+# @pyrestack/adapter-cloud-functions
 
 Firebase Cloud Functions v2 backend adapter implementing `BackendPort`.
 
@@ -24,7 +24,7 @@ Wire the adapter in `functions/src/index.ts`:
 
 ```typescript
 import { initializeApp } from 'firebase-admin/app';
-import { CloudFunctionsAdapter } from '@vue-firebase-express/adapter-cloud-functions';
+import { CloudFunctionsAdapter } from '@pyrestack/adapter-cloud-functions';
 
 initializeApp();
 

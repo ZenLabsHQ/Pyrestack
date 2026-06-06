@@ -1,4 +1,4 @@
-import type { DesignTokens } from '@vue-firebase-express/shared';
+import type { DesignTokens } from '@pyrestack/shared';
 
 /** DaisyUI default theme tokens. Use with TailwindAdapter. */
 export const DaisyUITokens: DesignTokens = {

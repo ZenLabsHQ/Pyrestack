@@ -14,7 +14,7 @@
 ```bash
 # 1. Clone the repository
 git clone <repo-url>
-cd vue-firebase-express
+cd pyrestack
 
 # 2. Install all workspace dependencies
 yarn install
@@ -93,7 +93,7 @@ VITE_FUNCTIONS_EMULATE=yes
 Individual frontend packages also expose a `dev:emulate` script:
 
 ```bash
-yarn workspace @vue-firebase-express/app dev:emulate
+yarn workspace @pyrestack/app dev:emulate
 # equivalent: VITE_AUTH_EMULATE=yes VITE_FIRESTORE_EMULATE=yes vite
 ```
 
@@ -149,17 +149,17 @@ firebase deploy --only functions
 
 ```bash
 # Type-check the shared package
-yarn workspace @vue-firebase-express/shared tsc --noEmit
+yarn workspace @pyrestack/shared tsc --noEmit
 
 # Run shared package tests
 yarn test:shared
-# equivalent: yarn workspace @vue-firebase-express/shared vitest run
+# equivalent: yarn workspace @pyrestack/shared vitest run
 ```
 
 Type checking frontend packages uses `vue-tsc`:
 
 ```bash
-yarn workspace @vue-firebase-express/app build  # includes type-check step
+yarn workspace @pyrestack/app build  # includes type-check step
 ```
 
 ## Emulator Notes

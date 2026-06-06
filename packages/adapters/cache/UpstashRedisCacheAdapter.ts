@@ -7,7 +7,7 @@
  * Get credentials at: https://console.upstash.com
  */
 import { Redis } from '@upstash/redis';
-import type { CachePort, CacheSetOptions } from '@vue-firebase-express/shared';
+import type { CachePort, CacheSetOptions } from '@pyrestack/shared';
 
 export interface UpstashRedisCacheAdapterOptions {
   /** From env: UPSTASH_REDIS_REST_URL */

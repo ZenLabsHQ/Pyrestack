@@ -1,11 +1,11 @@
 {
-  "name": "@vue-firebase-express/adapter-cloud-functions",
+  "name": "@pyrestack/adapter-cloud-functions",
   "version": "0.0.1",
   "private": true,
   "type": "module",
   "main": "src/CloudFunctionsAdapter.ts",
   "peerDependencies": {
-    "@vue-firebase-express/shared": "*",
+    "@pyrestack/shared": "*",
     "firebase-admin": "^13.0.0",
     "firebase-functions": "^6.0.0"
   },

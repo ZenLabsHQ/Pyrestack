@@ -1,11 +1,11 @@
 {
-  "name": "@vue-firebase-express/adapter-firebase-auth",
+  "name": "@pyrestack/adapter-firebase-auth",
   "version": "0.0.1",
   "private": true,
   "type": "module",
   "main": "FirebaseAuthAdapter.ts",
   "peerDependencies": {
-    "@vue-firebase-express/shared": "*",
+    "@pyrestack/shared": "*",
     "firebase": "^11.0.0"
   },
   "devDependencies": {
