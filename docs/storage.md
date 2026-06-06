@@ -1,16 +1,191 @@
 # Storage
 
-## Two Storage Patterns
+## Adapter Overview
 
-| | `FirebaseStorageAdapter` | `AdminStorageAdapter` |
-|---|---|---|
-| Runs on | Browser | Server (Cloud Functions, Express, Bun) |
-| Implements | `StoragePort` | `AdminStoragePort` |
-| Package | `packages/adapters/storage/FirebaseStorageAdapter.ts` | `packages/adapters/storage/AdminStorageAdapter.ts` |
-| SDK | `firebase/storage` (JS SDK) | `firebase-admin` (peer dep) |
-| Use case | Direct browser → Firebase Storage upload | Presigned URL generation; server-side upload from Buffer |
+| | `FirebaseStorageAdapter` | `AdminStorageAdapter` | `S3StorageAdapter` |
+|---|---|---|---|
+| Runs on | Browser | Server | Server |
+| Implements | `StoragePort` | `AdminStoragePort` | `AdminStoragePort` |
+| Package | `@pyrestack/adapter-firebase-storage` | `@pyrestack/adapter-firebase-storage/admin` | `@pyrestack/adapter-s3-storage` |
+| SDK | `firebase/storage` | `firebase-admin` | `@aws-sdk/client-s3` |
+| Backend | Google Cloud Storage | Google Cloud Storage | S3-compatible (AWS, MinIO, R2, DO Spaces, B2) |
+| Use case | Direct browser → GCS upload | Presigned URL generation; server-side Buffer upload | Same, but for any S3-compatible provider |
 
-Import the browser adapter from your frontend code; import the server adapter in Cloud Function handlers (using a relative import, not the shared barrel, to avoid bundling `firebase-admin`).
+Import browser adapters in frontend code. Import server adapters only in server-side code (to avoid bundling server SDKs into browser builds).
+
+---
+
+## S3-Compatible Storage
+
+Use `S3StorageAdapter` when you cannot use Firebase Storage — Spark plan restriction, self-hosted infrastructure, or when your project already uses AWS or an S3-compatible object store.
+
+It implements `AdminStoragePort`, so the browser upload flow is identical to `AdminStorageAdapter`: the server generates a presigned URL and the browser uploads directly — no file bytes pass through your server.
+
+### Supported providers
+
+| Provider | Notes |
+|---|---|
+| AWS S3 | Set `region`, use IAM credentials |
+| MinIO | Set `endpoint`, `forcePathStyle: true` |
+| Cloudflare R2 | Set `endpoint` to `https://<account>.r2.cloudflarestorage.com` |
+| DigitalOcean Spaces | Set `endpoint` to `https://<region>.digitaloceanspaces.com` |
+| Backblaze B2 | Set `endpoint` to the S3-compatible endpoint from the B2 dashboard |
+| Any S3-compatible API | Set `endpoint` and optionally `forcePathStyle` |
+
+### Install
+
+```bash
+# in the package that uses it (functions, express server, etc.)
+yarn workspace @pyrestack/functions add @aws-sdk/client-s3 @aws-sdk/s3-request-presigner
+```
+
+### Provider configuration
+
+**MinIO (local dev)**
+
+```ts
+import { S3StorageAdapter } from '../../adapters/storage-s3/S3StorageAdapter';
+
+const storage = new S3StorageAdapter({
+  bucket: 'my-bucket',
+  endpoint: 'http://localhost:9000',
+  forcePathStyle: true,             // required for MinIO
+  accessKeyId: process.env.MINIO_ACCESS_KEY!,
+  secretAccessKey: process.env.MINIO_SECRET_KEY!,
+  publicUrlBase: 'http://localhost:9000/my-bucket',  // omit for private buckets
+});
+```
+
+**AWS S3**
+
+```ts
+const storage = new S3StorageAdapter({
+  bucket: 'my-bucket',
+  region: 'us-east-1',
+  accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+  secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+});
+```
+
+**Cloudflare R2**
+
+```ts
+const storage = new S3StorageAdapter({
+  bucket: 'my-bucket',
+  endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  accessKeyId: process.env.R2_ACCESS_KEY_ID!,
+  secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
+  publicUrlBase: 'https://pub-abc123.r2.dev',  // if R2 public access is enabled
+});
+```
+
+**DigitalOcean Spaces**
+
+```ts
+const storage = new S3StorageAdapter({
+  bucket: 'my-bucket',
+  region: 'nyc3',
+  endpoint: 'https://nyc3.digitaloceanspaces.com',
+  accessKeyId: process.env.DO_SPACES_KEY!,
+  secretAccessKey: process.env.DO_SPACES_SECRET!,
+  publicUrlBase: 'https://my-bucket.nyc3.cdn.digitaloceanspaces.com',  // CDN URL
+});
+```
+
+### `publicUrlBase` option
+
+When a bucket has **public read access**, set `publicUrlBase` to skip presigning entirely. `getSignedDownloadUrl()` returns a plain URL — no expiry, no AWS request overhead, and the URL is CDN-cacheable.
+
+```ts
+// private bucket — returns a time-limited presigned GET URL
+storage.getSignedDownloadUrl('avatars/uid.jpg')
+// → https://my-bucket.s3.amazonaws.com/avatars/uid.jpg?X-Amz-Signature=...
+
+// public bucket — returns a stable plain URL
+storage.getSignedDownloadUrl('avatars/uid.jpg')
+// → https://my-bucket.nyc3.cdn.digitaloceanspaces.com/avatars/uid.jpg
+```
+
+### Code example: presigned upload callable
+
+**Server (Express / Cloud Functions / Bun)**
+
+```ts
+import { S3StorageAdapter } from '../../adapters/storage-s3/S3StorageAdapter';
+
+const storage = new S3StorageAdapter({
+  bucket: process.env.S3_BUCKET!,
+  endpoint: process.env.S3_ENDPOINT,        // omit for AWS
+  forcePathStyle: process.env.S3_ENDPOINT !== undefined,
+  accessKeyId: process.env.S3_ACCESS_KEY_ID!,
+  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
+  publicUrlBase: process.env.S3_PUBLIC_URL, // optional
+});
+
+adapter.registerCallable(
+  'getUploadUrl',
+  (data: { path: string; contentType: string }, ctx) =>
+    withAuth(ctx, async () => ({
+      url: await storage.getSignedUploadUrl(data.path, data.contentType),
+    })),
+);
+
+adapter.registerCallable(
+  'getDownloadUrl',
+  (data: { path: string }, ctx) =>
+    withAuth(ctx, async () => ({
+      url: await storage.getSignedDownloadUrl(data.path),
+    })),
+);
+```
+
+**Browser (same as GCS)**
+
+```ts
+async function uploadAvatar(file: File) {
+  const path = `avatars/${currentUser.uid}.jpg`;
+
+  // 1. Get presigned PUT URL from server
+  const { url } = await getUploadUrl({ path, contentType: 'image/jpeg' });
+
+  // 2. PUT directly to S3 — server is not in the loop
+  await fetch(url, {
+    method: 'PUT',
+    body: file,
+    headers: { 'Content-Type': 'image/jpeg' },
+  });
+
+  // 3. Save path in Firestore for later retrieval
+  await userDb.update(currentUser.uid, { avatarPath: path });
+}
+```
+
+### Required IAM permissions (AWS S3)
+
+The IAM user or role needs:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+  "Resource": "arn:aws:s3:::my-bucket/*"
+}
+```
+
+Presigned URLs (`getSignedUploadUrl`, `getSignedDownloadUrl`) are generated locally by the SDK using the credentials — no additional IAM permission is needed beyond `s3:PutObject` / `s3:GetObject` on the relevant objects.
+
+### Environment variables reference
+
+```env
+S3_BUCKET=my-bucket
+S3_REGION=us-east-1                   # omit when using a custom endpoint
+S3_ENDPOINT=http://localhost:9000     # MinIO, R2, Spaces, B2 — omit for AWS
+S3_ACCESS_KEY_ID=...
+S3_SECRET_ACCESS_KEY=...
+S3_PUBLIC_URL=http://localhost:9000/my-bucket  # optional, for public buckets
+```
+
+---
 
 ---
 
@@ -215,14 +390,19 @@ async function uploadAvatar(file: File) {
 
 | Scenario | Recommendation |
 |---|---|
-| Public avatar / small image (< 5 MB) | `FirebaseStorageAdapter.upload()` — simplest path |
+| Public avatar / small image (< 5 MB), on Firebase plan | `FirebaseStorageAdapter.upload()` — simplest path |
 | Large file (video, archive) where upload can be paused | `FirebaseStorageAdapter.uploadResumable()` |
 | Private file that should never be publicly accessible | Presigned URL for upload + `getSignedDownloadUrl` for read |
 | You need to enforce server-side validation before accepting a file | Use presigned URL: validate in the callable before issuing the URL |
-| You need to process/resize the file on the server | `AdminStorageAdapter.upload(path, buffer, contentType)` — server uploads from a Buffer after processing |
-| Webhook or server-generated files (PDFs, exports) | `AdminStorageAdapter.upload()` — returns a 1-hour signed read URL |
+| You need to process/resize the file on the server | `AdminStorageAdapter.upload()` or `S3StorageAdapter.upload()` — server uploads from a Buffer after processing |
+| Webhook or server-generated files (PDFs, exports) | `AdminStorageAdapter.upload()` or `S3StorageAdapter.upload()` — returns a signed read URL |
+| Firebase Spark plan, self-hosted, or already using AWS/MinIO/R2 | `S3StorageAdapter` — drop-in replacement for `AdminStorageAdapter` |
 
-### IAM requirements for `AdminStorageAdapter`
+### IAM requirements for `AdminStorageAdapter` (GCS)
 
 - **Cloud Functions**: permissions are automatic (default service account has Storage Object Admin).
 - **Express / Bun**: the service account needs `Storage Object Admin` for `upload()`/`delete()` and `iam.serviceAccounts.signBlob` for signed URL generation. Set credentials via `GOOGLE_APPLICATION_CREDENTIALS`, `SERVICE_ACCOUNT_JSON`, or `SERVICE_ACCOUNT_PATH` and call `initAdmin()` before instantiating the adapter.
+
+### IAM requirements for `S3StorageAdapter`
+
+See the [S3 IAM permissions section](#required-iam-permissions-aws-s3) above. For MinIO, any valid access key/secret pair with bucket permissions works — no IAM policy syntax required.
