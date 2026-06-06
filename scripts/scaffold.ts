@@ -13,6 +13,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
 import { execSync } from 'child_process';
+import { fileURLToPath } from 'url';
+
+// ESM-compatible __dirname (root package.json has "type": "module")
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ─── Prompt helpers ───────────────────────────────────────────────────────────
 
@@ -49,6 +53,9 @@ async function askPackageName(prompt: string): Promise<string> {
 const ROOT = path.join(__dirname, '..');
 const PACKAGES = path.join(ROOT, 'packages');
 const SHARED_SRC = path.join(PACKAGES, 'shared', 'src');
+const WORKFLOWS_DIR = path.join(ROOT, '.github', 'workflows');
+const FRONTEND_WORKFLOW = path.join(WORKFLOWS_DIR, 'ci-frontend.yml');
+const BACKEND_WORKFLOW = path.join(WORKFLOWS_DIR, 'ci-backend.yml');
 
 function write(filePath: string, content: string) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -89,6 +96,88 @@ function format(files: string[]) {
     execSync(`npx prettier --write ${list}`, { cwd: ROOT, stdio: 'pipe' });
   } catch {
     // prettier may skip files it can't parse (e.g. .rules)
+  }
+}
+
+// ─── CI workflow updaters ─────────────────────────────────────────────────────
+
+function ciAddEntry(filePath: string, marker: string, entry: string): boolean {
+  if (!fs.existsSync(filePath)) return false;
+  const content = fs.readFileSync(filePath, 'utf-8');
+  const firstLine = entry.split('\n')[0];
+  if (content.includes(firstLine)) return false;
+  if (!content.includes(marker)) return false;
+  fs.writeFileSync(filePath, content.replace(marker, `${entry}\n${marker}`), 'utf-8');
+  return true;
+}
+
+function ciAddPath(workflowFile: string, packageDir: string) {
+  ciAddEntry(workflowFile, '      # scaffold:paths:end', `      - '${packageDir}/**'`);
+}
+
+const CI_VITE_ENV_STUB = [
+  '          VITE_FIREBASE_API_KEY: ci-stub',
+  '          VITE_FIREBASE_AUTH_DOMAIN: demo-project.firebaseapp.com',
+  '          VITE_FIREBASE_PROJECT_ID: demo-project',
+  '          VITE_FIREBASE_STORAGE_BUCKET: demo-project.appspot.com',
+  "          VITE_FIREBASE_MESSAGING_SENDER_ID: '000000000000'",
+  "          VITE_FIREBASE_APP_ID: '1:000000000000:web:0000000000000000'",
+  '          VITE_BACKEND: cloud-functions',
+  '          VITE_BACKEND_REGION: us-central1',
+].join('\n');
+
+function ciAddFrontendBuildStep(name: string, scope: string) {
+  const step = [
+    `      - name: Build ${name} (vite + vue-tsc)`,
+    `        run: yarn workspace @${scope}/${name} build`,
+    `        env:`,
+    CI_VITE_ENV_STUB,
+  ].join('\n');
+  ciAddEntry(FRONTEND_WORKFLOW, '      # scaffold:build:end', step);
+}
+
+function ciAddBackendTypeCheckStep(name: string, scope: string) {
+  const step = [`      - name: ${name}`, `        run: yarn workspace @${scope}/${name} tsc --noEmit`].join('\n');
+  ciAddEntry(BACKEND_WORKFLOW, '      # scaffold:typecheck:end', step);
+}
+
+async function scaffoldCI() {
+  const workflows = [FRONTEND_WORKFLOW, BACKEND_WORKFLOW].filter((f) => fs.existsSync(f));
+  if (workflows.length === 0) {
+    console.log('\n  ⚠️  No CI workflow files found at .github/workflows/.\n');
+    return;
+  }
+
+  const BRANCH_OPTIONS = ['All PRs (no branch filter)', 'Specific branches only'] as const;
+  const choice = await choose('\nTrigger CI on:', BRANCH_OPTIONS);
+
+  if (choice === 'All PRs (no branch filter)') {
+    for (const file of workflows) {
+      const content = fs.readFileSync(file, 'utf-8');
+      const updated = content.replace(
+        /^    branches: .+$/m,
+        "    # branches: [main, develop]  # ← uncomment and edit to restrict which target branches trigger CI",
+      );
+      fs.writeFileSync(file, updated, 'utf-8');
+    }
+    console.log('\n  ✅  CI configured to trigger on all PRs\n');
+  } else {
+    const branchesStr = await ask('\n  Branch names (comma-separated, e.g. main,develop): ');
+    const branches = branchesStr
+      .split(',')
+      .map((b) => b.trim())
+      .filter(Boolean);
+    if (branches.length === 0) {
+      console.log('\n  ⚠️  No branches entered, skipping.\n');
+      return;
+    }
+    const branchesYaml = `[${branches.join(', ')}]`;
+    for (const file of workflows) {
+      const content = fs.readFileSync(file, 'utf-8');
+      const updated = content.replace(/^    #? ?branches: .+$/m, `    branches: ${branchesYaml}`);
+      fs.writeFileSync(file, updated, 'utf-8');
+    }
+    console.log(`\n  ✅  CI configured for branches: ${branches.join(', ')}\n`);
   }
 }
 
@@ -837,6 +926,10 @@ const router = useRouter();
   addScript(`dev:${name}`, `yarn workspace ${fullName} dev`);
   addScript(`build:${name}`, `yarn workspace ${fullName} build`);
 
+  // Update CI workflow
+  ciAddPath(FRONTEND_WORKFLOW, `packages/${name}`);
+  ciAddFrontendBuildStep(name, scope);
+
   // Auto-format
   console.log('  Formatting generated files...');
   format(generated);
@@ -863,6 +956,7 @@ const router = useRouter();
   console.log('    package.json          → workspaces, dev:' + name + ', build:' + name);
   console.log('    tsconfig.json         → references');
   console.log('    firebase.json         → hosting target "' + name + '"');
+  console.log('    ci-frontend.yml       → paths trigger + build step');
 
   if (ui === 'tailwind') {
     console.log('\n  Tailwind tip:');
@@ -1147,6 +1241,10 @@ void adapter.start(parseInt(process.env.PORT ?? '8080'));
     addScript(`${name}:build`, `yarn workspace @${scope}/${name} build`);
   }
 
+  // Update CI workflow
+  ciAddPath(BACKEND_WORKFLOW, `packages/${name}`);
+  ciAddBackendTypeCheckStep(name, scope);
+
   // Auto-format
   console.log('  Formatting generated files...');
   format(generated);
@@ -1157,6 +1255,7 @@ void adapter.start(parseInt(process.env.PORT ?? '8080'));
   if (backend === 'cloud-functions') {
     console.log('    firebase.json   → new "' + name + '" codebase added to functions[]');
   }
+  console.log('    ci-backend.yml  → paths trigger + type-check step');
 
   console.log('\n  Next steps:');
   console.log('    yarn install');
@@ -1657,6 +1756,7 @@ async function main() {
     'Backend package   — new API codebase (cloud-functions, express, bun)',
     'Entity            — new Firestore collection (model + database class)',
     'Switch adapter    — change backend runtime (cloud-functions, express, bun)',
+    'CI branches       — configure which branches trigger GitHub Actions CI',
   ] as const;
 
   const action = await choose('What do you want to scaffold?', ACTIONS);
@@ -1668,8 +1768,10 @@ async function main() {
     await scaffoldBackend(scope);
   } else if (action === ACTIONS[2]) {
     await scaffoldEntity();
-  } else {
+  } else if (action === ACTIONS[3]) {
     await scaffoldSwitch(scope);
+  } else {
+    await scaffoldCI();
   }
 }
 

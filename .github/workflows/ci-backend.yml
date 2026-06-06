@@ -1,0 +1,131 @@
+name: Backend CI
+
+on:
+  pull_request:
+    # branches: [main, develop]  # ← uncomment and edit to restrict which target branches trigger CI
+    paths:
+      - 'packages/shared/**'
+      - 'packages/functions/**'
+      - 'packages/vercel/**'
+      - 'packages/agent/**'
+      - 'packages/adapters/backend/**'
+      - 'packages/adapters/ai/**'
+      - 'packages/adapters/image/**'
+      - 'packages/adapters/video/**'
+      - 'packages/adapters/vector/**'
+      - 'packages/adapters/cache/**'
+      - 'packages/adapters/storage/**'
+      # scaffold:paths:end
+      - 'package.json'
+      - 'yarn.lock'
+
+# Cancel any in-progress run for the same PR branch
+concurrency:
+  group: backend-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── Lint ──────────────────────────────────────────────────────────────────────
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable Corepack (Yarn 4)
+        run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: ESLint
+        run: yarn lint
+
+  # ── Type check ────────────────────────────────────────────────────────────────
+  type-check:
+    name: Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable Corepack (Yarn 4)
+        run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: shared
+        run: yarn workspace @pyrestack/shared type-check
+
+      - name: agent
+        run: yarn workspace @pyrestack/agent type-check
+
+      - name: adapter-express
+        run: yarn workspace @pyrestack/adapter-express tsc --noEmit
+
+      - name: adapter-bun
+        run: yarn workspace @pyrestack/adapter-bun tsc --noEmit
+
+      - name: adapter-cloud-functions
+        run: yarn workspace @pyrestack/adapter-cloud-functions tsc --noEmit
+
+      - name: vercel
+        run: yarn workspace @pyrestack/vercel type-check
+      # scaffold:typecheck:end
+
+  # ── Build ─────────────────────────────────────────────────────────────────────
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable Corepack (Yarn 4)
+        run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build functions (esbuild)
+        run: yarn functions:build
+      # scaffold:build:end
+
+  # ── Test ──────────────────────────────────────────────────────────────────────
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable Corepack (Yarn 4)
+        run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Test shared
+        run: yarn test:shared
+
+      - name: Test functions
+        run: yarn workspace @pyrestack/functions test
+      # scaffold:test:end

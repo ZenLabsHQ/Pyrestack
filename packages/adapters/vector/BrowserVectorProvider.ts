@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 /**
  * Client-side Firestore vector provider using the Firebase JS SDK.
  *

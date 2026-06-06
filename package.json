@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "packageManager": "yarn@4.5.3",
   "private": true,
+  "type": "module",
   "workspaces": [
     "packages/shared",
     "packages/agent",
@@ -24,7 +25,8 @@
     "functions:build": "yarn workspace @pyrestack/functions build",
     "emulators:start": "yarn functions:build && firebase emulators:start --project demo-project",
     "scaffold": "tsx scripts/scaffold.ts",
-    "lint": "eslint packages/*/src packages/adapters/*/src --ext .ts,.vue",
+    "format": "prettier --write packages/",
+    "lint": "eslint packages/",
     "test:shared": "yarn workspace @pyrestack/shared test",
     "agent:type-check": "yarn workspace @pyrestack/agent type-check"
   },
