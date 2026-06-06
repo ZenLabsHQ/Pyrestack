@@ -388,6 +388,71 @@ const jobId = await adapter.startJob('waves crashing', { model: 'nano' });
 const video3 = await adapter.pollJob(jobId); // call from a second endpoint
 ```
 
+### Cloudflare Image Worker (self-hosted)
+
+A self-hosted Cloudflare Worker that proxies Cloudflare Workers AI image models (Flux, SDXL, Dreamshaper).
+Deploy your own instance from [dotusmanali/Cloudflare-Image-Worker](https://github.com/dotusmanali/Cloudflare-Image-Worker), then point the adapter at it.
+
+```env
+CLOUDFLARE_IMAGE_WORKER_URL=https://cf-image.your-subdomain.workers.dev
+CLOUDFLARE_IMAGE_WORKER_KEY=your-worker-api-key   # optional if worker has no API_KEY set
+```
+
+```typescript
+import { CloudflareImageWorkerAdapter } from '../../adapters/image/CloudflareImageWorkerAdapter';
+
+const mastra = createMastraInstance({
+  model: ...,
+  imageGenerator: new CloudflareImageWorkerAdapter({
+    workerUrl: process.env.CLOUDFLARE_IMAGE_WORKER_URL!,
+    apiKey: process.env.CLOUDFLARE_IMAGE_WORKER_KEY,   // omit if open access
+    defaultModel: '@cf/black-forest-labs/flux-1-schnell',
+  }),
+});
+```
+
+Direct use with Cloudflare-specific options:
+
+```typescript
+import { CloudflareImageWorkerAdapter } from '../../adapters/image/CloudflareImageWorkerAdapter';
+
+const adapter = new CloudflareImageWorkerAdapter({
+  workerUrl: process.env.CLOUDFLARE_IMAGE_WORKER_URL!,
+  apiKey: process.env.CLOUDFLARE_IMAGE_WORKER_KEY,
+});
+
+// Basic generation — returns base64 PNG in images[0].b64
+const images = await adapter.generate('a dragon over mountains at sunset');
+
+// With Cloudflare-specific tuning options
+const images2 = await adapter.generate('a cyberpunk city at night', {
+  model: '@cf/bytedance/stable-diffusion-xl-lightning',
+  numInferenceSteps: 8,
+  guidanceScale: 9.0,
+  negativePrompt: 'blurry, low quality, watermark',
+  n: 2,
+});
+
+// Discover available models on your worker
+const models = await adapter.listModels();
+console.log(models);
+// ['@cf/black-forest-labs/flux-1-schnell', '@cf/stabilityai/stable-diffusion-xl-base-1.0', ...]
+```
+
+Available models:
+
+| Model ID | Description |
+|---|---|
+| `@cf/black-forest-labs/flux-1-schnell` | Default — best overall |
+| `@cf/black-forest-labs/flux-2-klein-9b` | Newer Flux variant |
+| `@cf/bytedance/stable-diffusion-xl-lightning` | Fast generation |
+| `@cf/stabilityai/stable-diffusion-xl-base-1.0` | Higher quality |
+| `@cf/lykon/dreamshaper-8-lcm` | Art style |
+
+> Note: this worker always returns base64 PNG (`GeneratedImage.b64`). `GeneratedImage.url` will be `undefined`.
+
+---
+
 ### Using both image and video together
 
 Both adapters share the same API key:
